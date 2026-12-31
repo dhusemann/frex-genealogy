@@ -54,6 +54,9 @@ public sealed record Burial(
 {
     /// <summary>Cemetery place GUID in the location database.</summary>
     public Guid? CemeteryPlaceGuid { get; init; }
+    /// <summary>Plot (container child) GUID: cemetery>section>lot>plot.
+    /// Person-card link opens this GUID's container view.</summary>
+    public Guid? PlotPlaceGuid { get; init; }
 }
 
 public sealed record CemeteryAdjacency(
@@ -73,7 +76,8 @@ public sealed class CemeteryRegister
         var result = new List<CemeteryAdjacency>();
         foreach (var other in _burials.Where(b => b.PersonId != personId
                      && (b.Cemetery.Equals(me.Cemetery, StringComparison.OrdinalIgnoreCase)
-                         || (me.CemeteryPlaceGuid is not null && b.CemeteryPlaceGuid == me.CemeteryPlaceGuid))))
+                         || (me.CemeteryPlaceGuid is not null && b.CemeteryPlaceGuid == me.CemeteryPlaceGuid)
+                         || (me.PlotPlaceGuid is not null && b.PlotPlaceGuid == me.PlotPlaceGuid))))
         {
             if (me.MonumentId is not null && me.MonumentId == other.MonumentId)
                 result.Add(new(me, other, $"shared monument {me.MonumentId}", 0.95));
@@ -86,6 +90,16 @@ public sealed class CemeteryRegister
                 result.Add(new(me, other, $"same section {me.Section}", 0.35));
         }
         return result.OrderByDescending(a => a.Confidence).ToList();
+    }
+
+    /// <summary>Burials inside a container GUID (cemetery/section/lot/plot).</summary>
+    public IReadOnlyList<Burial> InContainer(Guid containerGuid,
+        Func<Guid, IReadOnlyList<Guid>> descendantGuids)
+    {
+        var inside = descendantGuids(containerGuid).Append(containerGuid).ToHashSet();
+        return _burials.Where(b =>
+            (b.CemeteryPlaceGuid is { } c && inside.Contains(c))
+            || (b.PlotPlaceGuid is { } p && inside.Contains(p))).ToList();
     }
 
     /// <summary>Cemetery adjacency feeds FAN — the ultimate cluster.</summary>

@@ -24,8 +24,21 @@ public static class PlaceDemo
         db.AddLocal("Keokuk Junction", PlaceKind.Town, "Adams", "Illinois", "USA",
             source: "demo local historical", names:
             [new PlaceName("Golden", 1881, null, Source: "renamed 1881")]);
-        db.AddLocal("Demo Cemetery", PlaceKind.Cemetery, "Cedar", "Missouri", "USA",
-            source: "demo local cemetery");
+        var cemetery = db.AddLocal("Demo Cemetery", PlaceKind.Cemetery, "Cedar", "Missouri", "USA",
+            source: "demo local cemetery",
+            address: new PlaceAddress("100 Demo Cemetery Road", PostalCode: "00000",
+                Original: "100 Demo Cemetery Rd", Privacy: PlacePrivacy.Public),
+            originalWording: "Demo Cemetery, Cedar Co., Mo.",
+            media: [new PlaceMediaRef(PlaceMediaKind.Survey,
+                "demo-cemetery-survey.pdf", "Cemetery survey (synthetic)")]);
+        var section = db.AddLocal("Section B", PlaceKind.Section,
+            parentPlaceGuid: cemetery.Guid, source: "demo container");
+        var lot = db.AddLocal("Lot 12", PlaceKind.Lot,
+            parentPlaceGuid: section.Guid, source: "demo container");
+        db.AddLocal("Plot 1", PlaceKind.Plot,
+            parentPlaceGuid: lot.Guid, source: "demo container");
+        db.AddLocal("Plot 2", PlaceKind.Plot,
+            parentPlaceGuid: lot.Guid, source: "demo container");
         return db;
     }
 }

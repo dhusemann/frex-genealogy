@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>frex-places</AssemblyName>
+    <RootNamespace>Genealogy.Places</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Genealogy.Graph\Genealogy.Graph.csproj" />
+  </ItemGroup>
+</Project>

@@ -16,8 +16,7 @@ using Genealogy.Dna.TreeBuilder;
 
 namespace Genealogy.Dna.KitManagement;
 
-/// <summary>Who controls the kit. Controlled kits (the project author's, Eleanor's,
-/// Ronald's, Sara's, William Johnson's in real use) may receive proposed
+/// <summary>Who controls the kit. Controlled kits may receive proposed
 /// DNA Markers/citation work; match-only kits get notes/proposals only
 /// until the owner permits more.</summary>
 public enum KitControl { Controlled, MatchOnly }

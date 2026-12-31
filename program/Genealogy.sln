@@ -21,6 +21,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Genealogy.Api", "src\Geneal
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Genealogy.Graph.Tests", "tests\Genealogy.Graph.Tests\Genealogy.Graph.Tests.csproj", "{95C4DE00-073A-43DC-94A5-9DA75B6D6293}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Genealogy.Places", "src\Genealogy.Places\Genealogy.Places.csproj", "{823D3297-A95F-4738-B066-53F57EBF5ADF}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -127,6 +129,18 @@ Global
 		{95C4DE00-073A-43DC-94A5-9DA75B6D6293}.Release|x64.Build.0 = Release|x64
 		{95C4DE00-073A-43DC-94A5-9DA75B6D6293}.Release|x86.ActiveCfg = Release|x86
 		{95C4DE00-073A-43DC-94A5-9DA75B6D6293}.Release|x86.Build.0 = Release|x86
+		{823D3297-A95F-4738-B066-53F57EBF5ADF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{823D3297-A95F-4738-B066-53F57EBF5ADF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{823D3297-A95F-4738-B066-53F57EBF5ADF}.Debug|x64.ActiveCfg = Debug|x64
+		{823D3297-A95F-4738-B066-53F57EBF5ADF}.Debug|x64.Build.0 = Debug|x64
+		{823D3297-A95F-4738-B066-53F57EBF5ADF}.Debug|x86.ActiveCfg = Debug|x86
+		{823D3297-A95F-4738-B066-53F57EBF5ADF}.Debug|x86.Build.0 = Debug|x86
+		{823D3297-A95F-4738-B066-53F57EBF5ADF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{823D3297-A95F-4738-B066-53F57EBF5ADF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{823D3297-A95F-4738-B066-53F57EBF5ADF}.Release|x64.ActiveCfg = Release|x64
+		{823D3297-A95F-4738-B066-53F57EBF5ADF}.Release|x64.Build.0 = Release|x64
+		{823D3297-A95F-4738-B066-53F57EBF5ADF}.Release|x86.ActiveCfg = Release|x86
+		{823D3297-A95F-4738-B066-53F57EBF5ADF}.Release|x86.Build.0 = Release|x86
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

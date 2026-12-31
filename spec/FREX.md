@@ -42,6 +42,21 @@ required features and no certification fee applies (Section 19).
 7. Assertions
 8. People, Relationships, and Birth Events
 9. Dates and Places
+   - 9.1 Dates
+   - 9.2 Place Record
+   - 9.3 Reference Base Layer
+   - 9.4 Local Overlay Additions
+   - 9.5 Historical Names and Jurisdiction As Of
+   - 9.6 Sharing Format: Places JSONL and the Local Sub-Level
+   - 9.7 Licences, Per Record
+   - 9.8 Import Preview, Conflicts, and Tombstones
+   - 9.9 Location Standard: One Standard Place Record
+   - 9.10 Street Addresses
+   - 9.11 Container Locations
+   - 9.12 Place-Management Tool and the Shared Places Store
+   - 9.13 Location Conformance and Validation
+   - 9.14 Geocoding and Bulk Place Management
+   - 9.15 Event Location Edit Propagation and Investigation Guidance
 10. DNA Records
 11. Research State
 12. Genogram Records
@@ -658,9 +673,13 @@ fabricated date.
 A place is a GUID record with a full political-boundary chain
 including country, county name without the word "County" (for
 example "Lincoln, Lancaster, Nebraska, USA"), coordinates, and name
-assertions over time. One record is referenced everywhere; assertions,
-FAN (friends, associates/acquaintances, neighbours) links, and burials
-reference the place GUID, not a place string.
+assertions over time. One standard place record is referenced
+everywhere (Section 9.9); assertions, FAN (friends,
+associates/acquaintances, neighbours) links, and burials reference
+the place GUID, not a place string. A place MAY also carry a
+container parent (Section 9.11), structured street addresses
+(Section 9.10), media references, and adjacency references; none of
+these is part of the place name or of the jurisdiction chain.
 
 ```json
 {
@@ -682,6 +701,10 @@ reference the place GUID, not a place string.
     "confidence": "supported"
   }],
   "coordinates": {"lat": 39.93, "lon": -91.41, "precision": "place"},
+  "parentPlaceGuid": null,
+  "addresses": [],
+  "mediaRefs": [],
+  "adjacencyRefs": [],
   "upstreamIds": [{"system": "geonames", "id": "0000000"}],
   "source": "local",
   "licence": "CC-BY-4.0",
@@ -693,19 +716,29 @@ reference the place GUID, not a place string.
 
 - `layer` is `reference` or `local` (Sections 9.3–9.4).
 - `kind` is open vocabulary: `populated`, `county`, `state`,
-  `country`, `cemetery`, `church`, `farm`, `school`, and `historical`
-  are a starter set. Unknown kinds MUST be preserved verbatim
-  (Section 3.3).
+  `country`, `cemetery`, `church`, `hospital`, `farm`, `school`,
+  `historical`, `section`, `lot`, `plot`, `building`, `ward`, `room`,
+  and `field` are a starter set. Unknown kinds MUST be preserved
+  verbatim (Section 3.3).
+- `parentPlaceGuid` is the GUID of the containing place, or `null`
+  or absent when the place has no container (Section 9.11). It is
+  distinct from a jurisdiction assertion's `parentPlace`, which names
+  the political or administrative parent (Section 9.5). The two MUST
+  NOT be used interchangeably.
+- `addresses`, `mediaRefs`, and `adjacencyRefs` are defined in
+  Sections 9.10 and 9.11. Each is OPTIONAL on read; a Writer that has
+  the data MUST emit it in those fields, not folded into a name.
 - Same name is never identity (Section 5.1): two places with one name
   are different GUIDs until a human merges them, the merge recorded
   with `mergedFrom`.
 - The display chain is derived, not stored as truth: name plus
-  jurisdiction chain as of a stated year (Section 9.5), county without
-  "County", full chain including country. A typed string (for example
-  "Quincy, Adams County, IL") standardises to the chain ("Quincy,
-  Adams, Illinois, USA") only by resolving to a place GUID. An
-  unresolved string remains a string assertion; a GUID MUST NOT be
-  guessed for it.
+  jurisdiction chain as of a stated year (Sections 9.5 and 9.9),
+  county without "County", full chain including country where known,
+  partial where not, and never completed by invention. A typed string
+  (for example "Quincy, Adams County, IL") standardises to the chain
+  ("Quincy, Adams, Illinois, USA") only by resolving to a place GUID.
+  An unresolved string remains a string assertion with its original
+  wording preserved (Section 9.9); a GUID MUST NOT be guessed for it.
 
 ### 9.3 Reference Base Layer
 
@@ -888,6 +921,709 @@ until the researcher confirms.
   decision (Section 5.2, case 3): survivor GUID kept, losing GUID in
   `mergedFrom` and still resolving, name and jurisdiction assertions
   from both survive, and references follow the survivor.
+
+### 9.9 Location Standard: One Standard Place Record
+
+Sections 9.9–9.13 are the FREX location standard. They define how a
+place is standardised once, how its jurisdiction chain and street
+address are kept apart, how places contain other places, and how a
+separate place-management tool shares the same places store as a
+genealogy program. Terms in this section: a **standard place record**
+is the one concluded place record for a distinct location; the
+**jurisdiction chain** is its political or administrative ancestry;
+a **container place** physically or organisationally contains other
+places (Section 9.11); and **original wording** is the location text
+exactly as a source or researcher recorded it.
+
+#### 9.9.1 One standard record per distinct place
+
+- There MUST be exactly one standard place record, with one GUID,
+  for each distinct place in a container or shared places store.
+  Every event, assertion, burial, residence, FAN link, and person
+  card that refers to that place MUST reference that GUID
+  (Sections 5.1 and 6.3), never a place string and never a second
+  record created for the same place.
+- Spelling variants, abbreviations, historical and variant names,
+  jurisdiction changes, address changes, and container changes do
+  NOT create a new standard place record. They are name, jurisdiction,
+  address, or containment assertions on the one record
+  (Sections 9.5, 9.10, and 9.11). The exception in Section 9.5
+  stands: a settlement that itself moved or split is a new GUID,
+  linked to the old by a stated relationship with its basis recorded.
+- The standard record is the workbench conclusion for the place
+  (Section 7.3). Competing name, jurisdiction, address, and
+  containment assertions MUST be kept underneath it with citations,
+  confidence, and provenance; standardising a place MUST NOT delete
+  the losing claim.
+- Same name is never identity. Two distinct places that share a name
+  are two standard records with two GUIDs until a human merges them.
+  When duplicates of one place are found, they MUST be merged by the
+  rule in Sections 5.2 and 9.8: survivor GUID kept, losing GUID in
+  `mergedFrom` and still resolving, assertions from both surviving,
+  and references following the survivor. A validator MAY flag
+  candidate duplicates (matching normalised name, chain, coordinates,
+  or upstream identifier) but MUST NOT auto-merge them.
+- An unresolved location string is not a place. It remains a string
+  assertion with its original wording (Section 9.9.3) in an
+  unresolved queue until a human resolves it to a standard place
+  record. A GUID MUST NOT be guessed for it from a same-named place,
+  from coordinates, or from a modern map.
+
+#### 9.9.2 The jurisdiction chain
+
+The jurisdiction chain is derived from jurisdiction assertions
+(Section 9.5), smallest jurisdiction first, in this order where the
+levels exist:
+
+```text
+city, county, state, country
+```
+
+for example "Lincoln, Lancaster, Nebraska, USA". Equivalent
+administrative levels in other countries (municipality, district,
+province, region, and the like) occupy the position their political
+hierarchy gives them; an additional level, such as a township, MAY
+appear in its true position. A level MUST NOT be forced into a
+city, county, or state slot it does not occupy.
+
+- **County without "County".** The county element is the county name
+  alone. The generic word "County" MUST NOT appear in the standard
+  chain, even when the source wording includes it. The source form
+  survives in the original wording (Section 9.9.3), not in the chain.
+- **Full if known.** Where every level is known, the standard
+  display MUST show the full chain including country. It MUST NOT be
+  truncated to city and state, and abbreviations MUST NOT be
+  substituted for known full names in the standard display. A
+  compact rendering that shortens the chain is a non-standard
+  display and MUST make the full chain available on expansion.
+- **Partial is allowed.** Where a level is not known, the chain
+  shows the levels that are known and omits the rest: a known county,
+  state, and country with no known city displays as "Lancaster,
+  Nebraska, USA"; a known city and country only displays as
+  "Lincoln, USA". A partial chain is conformant and MUST NOT be
+  treated as an error.
+- **Never invent.** A missing level MUST NOT be filled in from a
+  same-named place, from coordinates, from a neighbouring place,
+  from the modern jurisdiction, or from an upstream gazetteer row
+  that has not been linked by a human. Placeholders such as
+  "Unknown", "Unknown County", or an empty element MUST NOT be
+  inserted into the chain. An abbreviation MUST be expanded only
+  when the expansion is established by the source or by a cited
+  assertion, never by guessing which jurisdiction an abbreviation
+  denotes.
+- **As of a year.** The chain is resolved as of the event year
+  (Section 9.5). A gap or conflict in the jurisdiction assertions
+  for that year MUST be reported with the competing assertions; the
+  display MUST NOT fall back silently to the modern chain, and a
+  partial chain produced by a gap MUST be distinguishable in the
+  place-management view (Section 9.12) from a chain that is partial
+  because the missing level is genuinely not recorded.
+- The chain is derived, not stored as truth. A cached chain string
+  MAY be stored for search or rendering, but it MUST be regenerated
+  when a name or jurisdiction assertion changes, and it MUST NOT be
+  exchanged as a substitute for the place GUID and its assertions.
+
+#### 9.9.3 Original wording preserved verbatim
+
+Every location assertion that comes from a source or from typed
+researcher input MUST carry the original wording in an
+`originalWording` field, preserved verbatim: character for
+character as transcribed, including abbreviations, misspellings,
+the word "County", punctuation, and any street address as written.
+
+```json
+{
+  "type": "assertion",
+  "id": "018f0000-0000-7000-8000-000000000040",
+  "subject": "018f0000-0000-7000-8000-000000000041",
+  "predicate": "birthPlace",
+  "value": {
+    "placeGuid": "018f0000-0000-7000-8000-000000000022",
+    "originalWording": "Lincoln, Lancaster County, Neb."
+  },
+  "citations": ["018f0000-0000-7000-8000-000000000021"],
+  "confidence": "supported",
+  "assertedBy": "018f0000-0000-7000-8000-000000000004",
+  "assertedAt": "2026-12-31T05:37:00-06:00"
+}
+```
+
+- Standardisation adds the `placeGuid` link and the derived chain;
+  it MUST NOT edit, expand, reorder, or replace `originalWording`.
+  A transcription correction is a new assertion; the earlier wording
+  is kept underneath (Section 7.3).
+- A resolved location assertion MUST carry both the place GUID and
+  the original wording where wording exists. An unresolved assertion
+  carries the original wording with no `placeGuid`; that absence is
+  the unresolved marker and MUST NOT be hidden by substituting a
+  guessed GUID.
+- Display SHOULD show the standard chain as the place and MUST make
+  the original wording available beside it, so a reader can always
+  see what the source actually said. Search MUST match on both the
+  standard chain and the original wording.
+- Original wording is subject to privacy masking like any other
+  field (Sections 9.10 and 15.3): where it contains a private street
+  address, a masked export MUST mask the wording with the address.
+  Masking in an export MUST NOT alter the wording held locally.
+
+### 9.10 Street Addresses
+
+A street address is a separate structured field. It is never part of
+a place name and never part of the jurisdiction chain.
+
+#### 9.10.1 Address structure
+
+Addresses are carried in an `addresses` array on the place record
+for a place's own address, and by reference (`addressGuid`, with the
+owning `placeGuid`) from a residence or occupancy assertion
+(Section 9.11). The object shape is the same in both positions:
+
+```json
+"addresses": [{
+  "id": "018f0000-0000-7000-8000-000000000050",
+  "streetNumber": "123",
+  "streetName": "Example Street",
+  "unit": null,
+  "postalCode": "00000",
+  "placeGuid": "018f0000-0000-7000-8000-000000000022",
+  "originalWording": "123 Example St.",
+  "validFrom": {"date": "1950", "precision": "year",
+                "calendar": "gregorian", "qualifier": "about"},
+  "validTo": null,
+  "privacy": "private",
+  "citations": ["018f0000-0000-7000-8000-000000000021"],
+  "confidence": "supported"
+}]
+```
+
+| Field | Requirement |
+|---|---|
+| `id` | REQUIRED. Stable GUID for the address, so assertions can reference it. |
+| `streetNumber`, `streetName`, `unit`, `postalCode` | Structured components. Each is OPTIONAL individually; at least one component or `originalWording` MUST be present. Absent components MUST NOT be invented. |
+| `placeGuid` | The standard place record for the locality the address sits in. OPTIONAL only while unresolved; a GUID MUST NOT be guessed. |
+| `originalWording` | The address exactly as recorded (Section 9.9.3). REQUIRED where source wording exists. |
+| `validFrom`, `validTo` | Address period (Section 9.10.2). Date objects (Section 9.1); either side MAY be absent, meaning open-ended. |
+| `privacy` | `private`, `public`, or `withheld` (Section 9.10.3). Absent means `private`; a Writer MUST emit it explicitly. |
+| `citations`, `confidence` | As for any assertion (Section 7). Provenance inherits from the carrying record where not stated on the address itself. |
+
+- Street components MUST NOT be prepended to a place name, inserted
+  into the jurisdiction chain, or used to make two place names
+  distinct. "123 Example Street, Lincoln, Lancaster, Nebraska, USA"
+  is an address plus a chain, not a place name, and MUST NOT be
+  stored or exchanged as one. Display MAY show the address on its
+  own line or in its own field beside the chain, labelled as an
+  address and subject to Section 9.10.3.
+- A rendering to a format with a distinct address field MUST use
+  that field. A rendering with no address field MUST report the
+  address in its loss report (Section 17); it MUST NOT fold the
+  address into a place string to avoid the loss.
+- Two addresses that differ only in street number are two addresses
+  on, or referencing, standard place records; they do not by
+  themselves create two standard place records for the locality. A
+  building or farmstead that is itself a researched location MAY be
+  its own standard place record (kind `building` or `farm`) carrying
+  the address, contained in its locality or parent place
+  (Section 9.11).
+
+#### 9.10.2 Historical address periods
+
+An address is an assertion with a period. Street renames,
+renumbering, postal-code changes, and rural-route conversions are
+successive address assertions on the same place GUID, each with its
+own `validFrom` and `validTo`. Successive addresses MUST coexist in
+exchange; display picks the address valid as of the event date, and
+a gap or overlap for that date MUST be reported rather than
+resolved silently in favour of the modern address.
+
+The address period (when that address form was in use) is distinct
+from an occupancy period (when a person lived at the address,
+Section 9.11). A person moving house is a new residence assertion;
+it does not change the address. A street rename changes the address;
+it does not move the person or the place. Neither period MUST be
+inferred from the other, and an open-ended side MUST NOT be closed
+by assumption.
+
+#### 9.10.3 Address privacy
+
+- **Private by default.** Every address is `private` unless
+  explicitly classified otherwise. `private` means available to
+  authorised local users and masked in every export, share, report,
+  preview, search result, and public surface. A Reader MUST treat a
+  missing `privacy` field on an address as `private`.
+- **Living people.** The address of a living person, and any address
+  whose disclosure would identify where a living person lives, MUST
+  be masked in exports unless a consent record (Section 15.2)
+  explicitly names that person, that address, and the export scope
+  or purpose. Consent by a relative, a researcher, or another
+  occupant does not substitute for the living person's own consent,
+  and consent MUST be revocable, with revocation honoured by later
+  exports. A historical address of a now-living person remains
+  private on the same terms.
+- **Masking is complete.** A masked export MUST remove the street
+  number, street name, unit, and postal code; precise coordinates
+  that identify the address; any `originalWording` containing them;
+  and media references, filenames, or adjacency entries that would
+  reveal them. The jurisdiction chain MAY remain where it does not
+  itself identify the household; where it would, it MUST be masked
+  further. Masking MUST be consistent on every surface
+  (Section 15.3), including the places profile: a private address
+  MUST NOT travel in a places file (Section 9.6) except under the
+  explicit consent above, and its omission is reported by count
+  only, never by content.
+- **Public classification.** An address MAY be classified `public`
+  only by an explicit assertion with its basis recorded — for
+  example a historical address with no living occupant, or an
+  institution's published address. Public classification MUST NOT be
+  automatic on a person's death, because living co-occupants may
+  remain; it is a reviewed decision, and `withheld` (not exchanged
+  at all) remains available for the most sensitive addresses.
+  Erasure of an address follows Section 15.6.
+
+### 9.11 Container Locations
+
+A place may contain other places. Containment is recorded by
+`parentPlaceGuid` on the child place record: the GUID of its direct
+containing place, or `null` or absent when it has none. Each
+container and each contained place is its own standard place record
+with its own GUID, kind, names, and assertions (Section 9.9.1);
+ancestors are derived by walking `parentPlaceGuid` links, and only
+the direct parent is stored.
+
+```text
+Example Cemetery            (kind: cemetery)
+└── Section B               (kind: section)
+    └── Lot 12              (kind: lot)
+        └── Plot 4          (kind: plot)
+
+Example Hospital            (kind: hospital)
+└── Example Building        (kind: building)
+    └── Ward 3              (kind: ward)
+        └── Room 9          (kind: room)
+
+Example Farm                (kind: farm)
+├── Example Building        (kind: building)
+└── North Field             (kind: field)
+```
+
+Churches, schools, and similar sites contain buildings and rooms
+the same way. Kinds are open vocabulary (Section 9.2); the
+hierarchies above are the starter shapes, not a closed list of
+permitted parent and child kinds.
+
+- **Container is not jurisdiction.** `parentPlaceGuid` records
+  physical or organisational containment. A jurisdiction assertion's
+  `parentPlace` records political or administrative parentage
+  (Section 9.5). A plot's container parent is its lot; its
+  jurisdiction chain is still city, county, state, country. A
+  container MUST NOT be inserted into the jurisdiction chain, a
+  jurisdiction MUST NOT be recorded as a container parent, and
+  neither link MUST be derived from the other.
+- **One direct parent.** A standard place record carries at most one
+  `parentPlaceGuid`, the concluded direct container. Competing or
+  historical containment (a renumbered section, a redrawn lot line)
+  is recorded as assertions underneath the conclusion
+  (Section 7.3), not as a second parent field.
+- **Cycles are forbidden.** A place MUST NOT be its own container,
+  directly or through any chain of `parentPlaceGuid` links. A
+  writer MUST refuse to create a cycle; an importer MUST classify a
+  record that would create one as `Invalid` in the import preview
+  (Section 9.8) and write nothing for it; a validator MUST report
+  every cycle by GUID. Traversal of a container hierarchy MUST
+  terminate even on invalid input. The same acyclicity rule applies
+  to jurisdiction parent links.
+- **Dangling and tombstoned parents.** A `parentPlaceGuid` naming a
+  missing record is a dangling reference: reported and held, never
+  repaired by guessing a same-named container (Sections 5.2
+  and 9.9.1). A child of a tombstoned container is reported for
+  human decision; tombstoning a container MUST NOT silently delete
+  or re-parent its children (Section 9.8).
+- **Inherited jurisdiction display.** A contained place with no
+  jurisdiction assertions of its own inherits its jurisdiction
+  display through its container ancestors: resolution walks up
+  `parentPlaceGuid` links to the nearest ancestor carrying
+  jurisdiction assertions valid as of the stated year, then builds
+  that ancestor's chain (Sections 9.5 and 9.9.2). The display shows
+  the contained place, its container ancestors, then the chain:
+
+  ```text
+  Plot 4, Lot 12, Section B, Example Cemetery, Lincoln, Lancaster, Nebraska, USA
+  ```
+
+  Inheritance is resolution only. Jurisdiction assertions MUST NOT
+  be copied onto the child, so a correction at the container
+  corrects every descendant's display at once. Where a child carries
+  its own jurisdiction assertion for a period, that assertion
+  governs its display for that period, and a disagreement with the
+  inherited chain MUST be flagged for review rather than silently
+  preferred. A contained place likewise displays its container's
+  address and coordinates only as inherited context, labelled with
+  the container's precision and subject to address privacy
+  (Section 9.10.3); inherited coordinates MUST NOT be presented as
+  the child's own surveyed position.
+- **Implausible nesting.** A validator SHOULD warn, but MUST NOT
+  reject, when starter kinds nest implausibly (a plot containing a
+  cemetery). Unknown kinds MUST be preserved and MUST NOT be
+  rejected for nesting (Section 3.3).
+
+#### 9.11.1 Media references on a container
+
+Surveys, maps, photographs, and documents attach to the place they
+depict by GUID, in a `mediaRefs` array on that place record. The
+media item itself is a media record (Section 13), referenced by
+GUID and content hash; the reference carries its role:
+
+```json
+"mediaRefs": [{
+  "mediaGuid": "018f0000-0000-7000-8000-000000000060",
+  "role": "survey",
+  "validFromYear": 1960, "validToYear": null,
+  "citations": ["018f0000-0000-7000-8000-000000000021"],
+  "confidence": "supported"
+}]
+```
+
+- `role` is open vocabulary; `survey`, `map`, `photo`, `document`,
+  `plan`, and `aerial` are the starter set. An optional
+  `mediaRegionGuid` MAY name the region of the media item that
+  depicts this place (Section 13). Period fields date the survey,
+  map, or photograph, so a container view can show the plat as of a
+  burial year rather than only the modern plat.
+- A reference SHOULD be attached at the highest container it
+  depicts — a cemetery survey on the cemetery, a section map on the
+  section, a marker photograph on the plot. Descendants inherit
+  access to ancestor media through the container chain; the
+  reference MUST NOT be copied onto every descendant. A container
+  view aggregates media from the container, its ancestors, and its
+  descendants, each labelled with the GUID of the place it is
+  attached to.
+- Rights, licence, and privacy travel with the media item
+  (Sections 13 and 15.3). A survey or photograph that identifies a
+  living person's plot, home, or occupancy masks with that privacy
+  class in every surface and export.
+
+#### 9.11.2 Burials and occupants linked by GUID
+
+Burials and occupants link people to places by GUID, as assertions
+(Section 7), never by name:
+
+```json
+{
+  "type": "assertion",
+  "id": "018f0000-0000-7000-8000-000000000070",
+  "subject": "018f0000-0000-7000-8000-000000000041",
+  "predicate": "burialPlace",
+  "value": {
+    "placeGuid": "018f0000-0000-7000-8000-000000000071",
+    "originalWording": "Lot 12, Example Cemetery"
+  },
+  "citations": ["018f0000-0000-7000-8000-000000000021"],
+  "confidence": "supported",
+  "assertedBy": "018f0000-0000-7000-8000-000000000004",
+  "assertedAt": "2026-12-31T05:37:00-06:00"
+}
+```
+
+- `burialPlace` links a person to the most specific place the
+  evidence supports — plot where known, otherwise lot, section, or
+  cemetery. A more specific container MUST NOT be invented to fill
+  the hierarchy. Competing burial assertions coexist; a reinterment
+  is a further assertion with its own period, not an overwrite.
+- `occupancyPlace` links a person to a place they occupied —
+  resident, tenant, owner, patient, student, or another stated
+  `role` in the assertion value — with an occupancy period and,
+  where applicable, an `addressGuid` (Section 9.10). Residence is
+  occupancy with role `resident`. The occupancy period is the
+  person's, distinct from the address period (Section 9.10.2).
+- A container view derives its burials and occupants by collecting
+  assertions whose `placeGuid` is the container or any descendant,
+  labelling each as direct or descendant and naming the descendant
+  place. A cached list of person GUIDs on a place record MAY be
+  kept for rendering, but it is derived data: the assertions govern,
+  and a cache that disagrees with them is a defect to rebuild, not a
+  second source of truth.
+- Living occupants, and living owners of reserved plots, mask with
+  their privacy class (Section 15.3); a container view MUST NOT
+  reveal a living occupant through a burial or occupancy list, a
+  count, or an adjacency entry.
+
+#### 9.11.3 Adjacency within a container
+
+Adjacency is recorded in an `adjacencyRefs` array on a place
+record, referencing the neighbouring place by GUID:
+
+```json
+"adjacencyRefs": [{
+  "placeGuid": "018f0000-0000-7000-8000-000000000072",
+  "relation": "adjacent",
+  "basis": "cemetery survey",
+  "validFromYear": null, "validToYear": null,
+  "citations": ["018f0000-0000-7000-8000-000000000021"],
+  "confidence": "supported"
+}]
+```
+
+- `relation` is open vocabulary; `adjacent`, `northOf`, `southOf`,
+  `eastOf`, and `westOf` are the starter set. `basis` states how
+  adjacency is known — survey, sexton record, map, site visit, or
+  another stated source — with citations and confidence as for any
+  assertion. A period MAY bound adjacency where lots were redrawn.
+- Adjacency is within a container: the two places SHOULD share the
+  same direct `parentPlaceGuid` (two plots in one lot, two lots in
+  one section, two fields on one farm, two rooms on one ward).
+  Adjacency across sub-containers MUST name the common container
+  ancestor in a `commonContainerGuid` field, or be recorded between
+  the sub-containers themselves; an adjacency entry whose places
+  share no container ancestor MUST be flagged for review.
+- `adjacent` is symmetric and the directional relations have
+  inverses (`northOf` / `southOf`, `eastOf` / `westOf`). An entry is
+  stored once, on either place, and the reciprocal is derived for
+  display; a stored reciprocal that contradicts the derived one is
+  a conflict to report, not a second fact. A place MUST NOT be
+  adjacent to itself.
+- Adjacency is research evidence (Section 11): neighbouring burials
+  and neighbouring households corroborate, capped so that adjacency
+  alone cannot manufacture proof of kinship. It converts to
+  assertions with provenance; it never decides a conclusion
+  directly.
+
+#### 9.11.4 Person-card link and the container view
+
+A location shown on a person card — burial, residence, occupancy,
+birth, death, or any other place assertion — is a link carrying the
+place GUID, with a label derived from the standard display
+(Sections 9.9.2 and 9.11) and masked where privacy requires. The
+link target is the GUID, never the label text.
+
+Activating the link MUST open the container view for that place:
+the place centred in its container hierarchy, with breadcrumb
+ancestors by GUID, showing as applicable:
+
+- the standard jurisdiction chain as of the relevant year, the
+  original wording, and the address where the viewer is authorised
+  to see it (Section 9.10.3);
+- child places, and the path from the top container down to the
+  linked place;
+- surveys, maps, photographs, and documents from the place, its
+  ancestors, and its descendants (Section 9.11.1);
+- burials and occupants, direct and descendant, linked by GUID
+  (Section 9.11.2); and
+- adjacency entries within the container (Section 9.11.3), each
+  neighbour itself a GUID link into the same view.
+
+Where the linked place is a leaf (a plot, a room, a field), the
+view shows it in its container context, not in isolation. Where the
+linked place has no container, the view is that place itself. A
+dangling GUID MUST be shown as unresolved, a merged GUID MUST
+resolve to its survivor (Section 5.2), and a tombstoned GUID MUST
+show its tombstone state; none of these MUST be repaired by
+searching for a same-named place. A masked living address MUST NOT
+be revealed by the link label, the view, or any count or filename
+within it.
+
+### 9.12 Place-Management Tool and the Shared Places Store
+
+Place management is a separate tool from the genealogy program: a
+distinct application or process whose work is the places store
+itself — standardising unresolved strings, merging duplicate
+standard records, editing container hierarchies with cycle
+prevention, maintaining jurisdiction chains as of a year, addresses
+and their privacy, media and adjacency references, import preview
+(Section 9.8), validation (Section 9.13), and places export in full
+and local scope (Section 9.6). Separation is of tools, not of data.
+
+- **One shared store.** The place-management tool and the genealogy
+  program MUST share one FREX places store: the canonical
+  `places.jsonl` record stream (Section 9.6) and its SQLite working
+  store, kept in step transactionally. Both tools open the same
+  store, in the same GUID namespace, under the same tombstone,
+  licence, and privacy rules. An edit committed in either tool is
+  the same record in the other, visible without export, import, or
+  reconciliation between copies. A genealogy program MUST NOT keep a
+  private divergent place table; any cache it keeps is derived from
+  the shared store and invalidated by the store's change counter or
+  equivalent version marker.
+- **JSONL canonical, SQLite working.** `places.jsonl` is the
+  canonical record stream and the exchange form. The SQLite store
+  is the shared local working and index form of the same records;
+  its schema is an implementation choice, not part of this standard
+  (Section 4.5). Every field of every place record — including
+  unknown fields and unknown place kinds (Section 3.3),
+  `parentPlaceGuid`, addresses, media references, and adjacency
+  references — MUST round-trip losslessly between the SQLite store
+  and `places.jsonl`. A field that exists only in SQLite and cannot
+  be emitted to JSONL is non-conformant. The SQLite store MUST be
+  rebuildable from `places.jsonl`; where the two diverge, the tool
+  MUST stop, report the divergence by GUID, and treat the JSONL
+  stream as governing until a human decides otherwise.
+- **Concurrent use.** Both tools MAY hold the store open at once.
+  Writes MUST be transactional, with locking or an equivalent
+  mechanism so that a container re-parenting, a merge, or an address
+  privacy change commits whole or not at all. A write based on a
+  stale record version MUST be reported as a per-record conflict
+  (Section 5.2), never applied as a silent last-write overwrite —
+  and never as an overwrite of the local overlay by reference data
+  (Section 9.4). The import preview and per-GUID approval rules of
+  Section 9.8 apply in the place-management tool exactly as in the
+  genealogy program.
+- **Same rules in both tools.** Standardisation, chain derivation,
+  address privacy, container inheritance, and validation MUST
+  produce the same result in the place-management tool and in the
+  genealogy program for the same store state. A place standardised
+  in one tool MUST NOT need re-standardising in the other, and
+  neither tool MUST present a private address, a guessed chain
+  level, or a container as a jurisdiction that the other would mask,
+  omit, or separate.
+
+### 9.13 Location Conformance and Validation
+
+Conformance claims for location features name the feature in
+addition to the class in Section 3.1: **location-standard**
+(Sections 9.9–9.10), **container-location** (Section 9.11), and
+**place-manager** (Section 9.12). A Writer claiming
+location-standard MUST emit one standard record per distinct place,
+derived chains, preserved original wording, and structured private-
+by-default addresses as specified. A Reader claiming
+container-location MUST resolve container ancestry, inherited
+jurisdiction display, media, burials and occupants, and adjacency
+by GUID, and MUST provide the person-card container view where it
+presents person cards. A place-manager MUST satisfy Section 9.12,
+including lossless JSONL/SQLite round-trip and transactional
+sharing with the genealogy program. An implementation that does not
+claim these features MUST still preserve the fields verbatim
+(Section 3.3) and MUST report them in the loss report of any
+rendering that cannot carry them (Section 17).
+
+A Validator MUST implement the following location rules, grouped
+with capped examples and no raw private address text in messages
+(Section 21). Rules marked error are conformance failures; warnings
+are reported for human review and MUST NOT be auto-repaired.
+
+| Rule | Level | Check |
+|---|---|---|
+| L-01 | error | Duplicate standard records: candidate duplicates of one place flagged for human merge decision, never auto-merged; merged GUIDs resolve to the survivor (Section 9.9.1). |
+| L-02 | error | Jurisdiction chain: county element carries no "County"; known levels all present including country; no placeholder or invented level; partial chains accepted (Section 9.9.2). |
+| L-03 | warning | Chain completeness: missing levels and as-of gaps or conflicts reported distinctly; no silent modern fallback (Sections 9.5 and 9.9.2). |
+| L-04 | error | Original wording: present where source wording exists, preserved character for character through standardisation, import, and re-export; unresolved assertions carry wording with no guessed GUID (Section 9.9.3). |
+| L-05 | error | Address separation: structured components present in `addresses` or by `addressGuid`; no street component in a place name or jurisdiction chain; rendering without an address field loss-reports the address (Section 9.10.1). |
+| L-06 | error | Address privacy: absent `privacy` treated as `private`; living-person addresses masked in exports absent explicit consent naming person, address, and scope; masking complete across wording, coordinates, media, and counts (Section 9.10.3). |
+| L-07 | error | Address periods: `validFrom` not after `validTo`; successive addresses coexist; as-of gaps and overlaps reported; address period not inferred from occupancy period (Section 9.10.2). |
+| L-08 | error | Container integrity: at most one `parentPlaceGuid`; no self-parent and no cycle in container or jurisdiction links; dangling and tombstoned parents reported, children not silently re-parented (Section 9.11). |
+| L-09 | error | Container/jurisdiction separation: no container in a jurisdiction chain, no jurisdiction as a container parent; inherited display resolves through the nearest ancestor with jurisdiction assertions as of the year, without copying assertions to the child (Section 9.11). |
+| L-10 | warning | Implausible starter-kind nesting and child jurisdiction assertions disagreeing with the inherited chain (Section 9.11). |
+| L-11 | error | Media references: `mediaGuid` resolves or is reported dangling; role present; attachment labelled by place GUID in aggregation; privacy and licence honoured (Section 9.11.1). |
+| L-12 | error | Burial and occupancy links: person and place referenced by GUID; specificity not invented; competing and reinterment assertions kept; living occupants masked in lists and counts (Section 9.11.2). |
+| L-13 | error | Adjacency: neighbour by GUID, never self; same-container or named common container; symmetric and inverse relations consistent; basis, citations, and confidence present (Section 9.11.3). |
+| L-14 | error | Person-card link: target is the place GUID; container view shows hierarchy, media, burials and occupants, and adjacency; dangling, merged, and tombstoned GUIDs handled without name guessing; masked addresses not revealed (Section 9.11.4). |
+| L-15 | error | Shared store: one store and GUID namespace for place-management tool and genealogy program; lossless `places.jsonl`/SQLite round-trip including unknown fields; divergence reported with JSONL governing; concurrent writes transactional with per-record conflicts (Section 9.12). |
+
+### 9.14 Geocoding and Bulk Place Management
+
+Coordinates are assertions, not bare fields: each carries latitude,
+longitude, `precision` (`exact`, `address`, `place`, `locality`,
+`county`, `state`, `country`, `unknown`), source, asserted date and
+by whom, confidence, and provider plus provider identifier where
+applicable. Competing coordinate assertions coexist; the displayed
+coordinate is the accepted conclusion over them (Section 7), and a
+new geocode MUST NOT silently overwrite an existing conclusion.
+
+Bulk geocoding is preview-first, like places import (Section 9.8):
+candidates are listed with score, reasons, precision, and whether
+applying would overwrite existing coordinates. Applying requires
+approval naming each place GUID; overwriting additionally requires
+approval naming that GUID for overwrite. There MUST NOT be a blanket
+"approve all overwrites" approval.
+
+Providers are offline or user-supplied first: a downloaded reference
+base (for example GeoNames or GNIS) or the local reference layer,
+matched by upstream identifier, then name plus jurisdiction. An
+online provider MAY be used only when the researcher explicitly
+chooses it for that batch, under that provider's terms, with origin
+marked (Section 15.5). A living person's private address MUST NOT be
+sent to any provider, online or otherwise, and MUST NOT be used as a
+geocode query; private places match by name and jurisdiction only,
+are flagged private in preview, and their coordinates mask with the
+address in exports (Section 9.10.3).
+
+Bulk place management MUST NOT require one-at-a-time editing for
+routine cleanup. A place-manager SHOULD provide paged or virtualized
+search over large lists, duplicate candidates with merge preview
+(Section 9.9.1; merge only by human decision, loser tombstoned as
+duplicate, children reparented, names/jurisdictions/references
+unioned), batch standardisation of typed strings with unresolved
+strings reported and no GUID guessed, a flattened container tree,
+and keyboard navigation for list work.
+
+### 9.15 Event Location Edit Propagation and Investigation Guidance
+
+Editing a location at one event — the common case, as in desktop
+programs that ask whether other events using the same location
+should also update — MUST be preview-first and researcher-decided.
+An **event place use** is one event's location occurrence: person,
+event role, year where known, current place GUID where resolved,
+typed location string and original wording (Section 9.9.3), and
+address/coordinate assertions where present.
+
+- **Show every candidate.** When a location is edited at an event
+  (reassigned to another standard record, or the record's fields
+  corrected), the tool MUST list every other use that may need the
+  same update, classified by match: same place GUID, identical
+  typed string, typed string standardising to the same GUID
+  (**exact matches**), and same city name on a different record or
+  chain (**near variants**). Each listed use shows person, event,
+  year, match reason, and before/after chains as of that event's
+  year. Uses matching none of these MUST NOT be listed or touched.
+- **Per-item, all, or none.** The researcher chooses for each
+  listed use individually, or all exact matches, or none beyond the
+  source event. Exact matches MAY default selected; near variants
+  MUST NOT default selected and MUST NOT be swept up by "all" —
+  a near variant updates only when explicitly named. Nothing
+  propagates without this decision; there is no silent
+  edit-everywhere.
+- **Declining really declines.** Where the edit corrects fields of
+  a shared standard record and some exact uses decline, declined
+  uses MUST keep the old values: the tool pins them to a legacy
+  copy of the record (new GUID, split recorded in its note) rather
+  than letting the shared-record edit reach them anyway. Original
+  wording on every use is preserved untouched by propagation.
+- **Investigation guidance.** Each listed use, and any
+  place/event pairing on request, SHOULD carry warnings that flag
+  what warrants investigation before accepting, each with severity
+  (`info`, `investigate`, `strong`), a plain message, guidance
+  naming what to check, and related place GUIDs. At minimum:
+  - `same-name-cities-in-state`: several places of this name in
+    one state; check the county on the source against each.
+  - `city-county-far-apart`: city coordinates far from its county
+    record (reference thresholds 80 km investigate, 160 km strong
+    — opposite side of the state); usually the wrong same-name
+    city or wrong county.
+  - `county-mismatch` / `state-mismatch`: typed chain disagrees
+    with the record chain.
+  - `jurisdiction-not-at-date` / `jurisdiction-newly-formed` /
+    `historical-name-at-date`: no jurisdiction period covers the
+    event year, the jurisdiction was newly formed, or the place
+    bore another name then (Section 9.5).
+  - `coordinates-far`: event coordinates far from the record
+    (25 km investigate, 100 km strong), nearest same-name
+    candidates named.
+  - `address-place-mismatch` / `address-period-mismatch`:
+    address wording or period disagrees with the place/event;
+    private address text MUST NOT appear in warning messages.
+  - `container-jurisdiction-mismatch`: container chain county
+    differs from the place county (Section 9.11).
+  Warnings advise; they MUST NOT auto-repair, block an edit the
+  researcher confirms, or be suppressed from the preview.
+  Thresholds are implementation defaults and SHOULD be stated
+  where the warnings are shown.
+
+Location rules L-16–L-20 extend Section 9.13:
+
+| Rule | Level | Check |
+|---|---|---|
+| L-16 | error | Event edit propagation is preview-first: all exact matches and near variants listed with match class, reason, before/after as of event year; no unlisted use touched (Section 9.15). |
+| L-17 | error | Selection is per-item, all-exact, or none; near variants never default-selected and never included by "all"; no silent propagation (Section 9.15). |
+| L-18 | error | Declined exact uses keep old values via legacy-copy pinning on shared-record field edits; original wording preserved on every use (Section 9.15). |
+| L-19 | warning | Investigation guidance present per listed use: same-name cities, city/county distance, county/state mismatch, jurisdiction/name as of date, coordinate distance, address mismatch, container mismatch — severity, message, guidance, related GUIDs (Section 9.15). |
+| L-20 | error | Warning messages carry no private address text; guidance never auto-repairs or blocks a confirmed edit (Sections 9.10.3, 9.15). |
 
 ---
 
@@ -1422,6 +2158,12 @@ masked, and no raw record text in messages:
 | V-13 | Tombstoned GUIDs not also present as live records (Sections 9.8 and 14). |
 | V-14 | Unknown relationship terms and place kinds preserved, not normalised (Sections 3.3, 8.3, 9.2). |
 | V-15 | Loss report present on every non-FREX rendering (Sections 16–17). |
+| V-16 | Location standard: one standard place record per distinct place, candidate duplicates flagged not auto-merged; jurisdiction chain city, county without "County", state, country — full where known, partial accepted, no invented or placeholder level; original wording preserved verbatim, unresolved wording carrying no guessed GUID (Sections 9.9 and 9.13, rules L-01–L-04). |
+| V-17 | Street addresses: structured field separate from place name and jurisdiction chain; historical address periods valid and coexisting; private by default, living-person addresses masked in exports absent explicit consent, masking complete across wording, coordinates, media, and counts (Sections 9.10 and 9.13, rules L-05–L-07). |
+| V-18 | Container locations: single `parentPlaceGuid`, no self-parent or cycle, dangling and tombstoned parents reported; container distinct from jurisdiction; child jurisdiction display inherited through the container without copying assertions (Sections 9.11 and 9.13, rules L-08–L-10). |
+| V-19 | Container links by GUID: survey, map, photo, and document media references resolve; burials and occupants linked by person and place GUID with living occupants masked; adjacency within a container, never self, symmetric and inverse relations consistent (Sections 9.11 and 9.13, rules L-11–L-13). |
+| V-20 | Location implementation conformance where claimed: person-card GUID link opens the container view (hierarchy, media, burials and occupants, adjacency) without revealing masked addresses; separate place-management tool and genealogy program share one places store with lossless `places.jsonl`/SQLite round-trip and transactional concurrent writes (Sections 9.11.4, 9.12, and 9.13, rules L-14–L-15). |
+| V-21 | Event location edit propagation: preview lists exact matches and near variants with before/after and investigation warnings; per-item/all-exact/none selection, variants explicit-only, declined uses pinned to legacy copy, original wording preserved, no private address text in warnings (Section 9.15, rules L-16–L-20). |
 
 ---
 
@@ -1453,6 +2195,31 @@ MUST NOT be reversed by a minor version (Section 19.2).
    per-record licence; tombstones block resurrection (Section 9).
 10. **Licences.** Specification CC BY 4.0; reference code Apache 2.0;
     royalty-free; no certification fee (Section 19.3).
+11. **Location standard.** One standard place record per distinct
+    place, referenced by GUID everywhere; jurisdiction chain city,
+    county without "County", state, country — full where known,
+    partial where not, never completed by invention; original
+    wording preserved verbatim beside the standard chain; street
+    address a separate structured field, never part of the place
+    name or chain, private by default with living-person addresses
+    masked in exports absent explicit consent, and historical
+    address periods kept as successive assertions (Sections 9.9
+    and 9.10).
+12. **Container locations.** A place may contain places through
+    `parentPlaceGuid` (cemetery, section, lot, plot; church,
+    hospital, or farm, building, ward, room, field); containment is
+    distinct from jurisdiction, cycles are forbidden, and a child
+    inherits its jurisdiction display through its container.
+    Survey, map, photo, and document media, burials and occupants,
+    and adjacency within the container all link by GUID, and a
+    person-card location link carries the place GUID into the
+    container view (Section 9.11).
+13. **Separate place tool, one shared store.** Place management is
+    a separate tool from the genealogy program, but both share one
+    FREX places store — canonical `places.jsonl` with its SQLite
+    working store, one GUID namespace, lossless round-trip, and
+    transactional concurrent writes. Separation is of tools, not
+    of data (Section 9.12).
 
 ## Appendix B. Open Questions
 

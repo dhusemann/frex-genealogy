@@ -61,7 +61,8 @@ GET  /api/gedmatch/frex
 ```
 
 ## Gaps
-In-memory store only (persistence next); one-to-one exports without a
+Segment/match observations persist via the FREX store
+  (docs/persistence.md); Api confirm path not yet wired to it; one-to-one exports without a
 kit column need the match kit added as a column or segment-search shape;
 GRCh38 lift-over not built; person↔kit mapping for the overlay is
 explicit input, not yet wired to the real tree in the UI.

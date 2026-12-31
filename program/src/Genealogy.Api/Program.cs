@@ -15,12 +15,31 @@ using Genealogy.Graph.Cypher;
 using Genealogy.Graph.Genogram;
 using Genealogy.Graph.Importers;
 using Genealogy.Graph.Importers.Vendor;
+using Genealogy.Graph.Persistence;
 using Genealogy.Graph.Places;
 using Genealogy.Graph.Workbench;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<DemoStore>();
+// Persistence: SQLite local store, FREX JSONL canonical. Path from
+// GENEALOGY_DB env or ./data/frex.db. Imported tree restores on start.
+var dbPath = Environment.GetEnvironmentVariable("GENEALOGY_DB")
+    ?? Path.Combine(Directory.GetCurrentDirectory(), "data", "frex.db");
+var frexStore = FrexStore.Open(dbPath);
+builder.Services.AddSingleton(frexStore);
 var app = builder.Build();
+{
+    var demo = app.Services.GetRequiredService<DemoStore>();
+    demo.OnTreeInstalled = tree => frexStore.SaveTree(tree);
+    if (frexStore.LoadTree() is { } restored) demo.RestoreTree(restored);
+    demo.Ancestry.OnConfirmed = snapshot =>
+        frexStore.SaveAncestryObservations(snapshot);
+    demo.RestoreAncestry(frexStore.LoadAncestryObservations());
+    demo.ManualEntry.OnChanged = (people, access) =>
+        frexStore.SaveManualPeople(people, access);
+    var (manualPeople, kitAccess) = frexStore.LoadManualPeople();
+    demo.ManualEntry.Restore(manualPeople, kitAccess);
+}
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
@@ -947,10 +966,21 @@ app.MapGet("/api/workbench/report", (bool? forensic) =>
     return Results.File(System.Text.Encoding.UTF8.GetBytes(md), "text/markdown", "synthetic-workbench-report.md");
 });
 
-// Location database layer (2026-12-31): reference base + local overlay.
-app.MapGet("/api/places", (string? q, int? year) =>
+// Location database layer: ONE shared store with frex-places CLI.
+// Reads load fresh from FrexStore every request (no stale copy, no
+// divergence); demo seed only when store has no places yet.
+PlaceDatabase LoadPlacesShared(FrexStore store, out bool seededDemo)
 {
-    var db = PlaceDemo.Build();
+    var db = store.LoadPlaces();
+    seededDemo = db.Count == 0;
+    if (!seededDemo) return db;
+    db = PlaceDemo.Build();
+    store.SavePlaces(db); // stable GUIDs, shared with frex-places
+    return db;
+}
+app.MapGet("/api/places", (string? q, int? year, FrexStore store) =>
+{
+    var db = LoadPlacesShared(store, out _);
     var rows = string.IsNullOrWhiteSpace(q) ? db.All.ToList() : db.Search(q, year).ToList();
     return Results.Ok(new
     {
@@ -966,24 +996,443 @@ app.MapGet("/api/places", (string? q, int? year) =>
         }).ToArray(),
     });
 });
-app.MapGet("/api/places/standardize", (string q, int? year) =>
+app.MapGet("/api/places/standardize", (string q, int? year, FrexStore store) =>
 {
-    var db = PlaceDemo.Build();
+    var db = LoadPlacesShared(store, out _);
     var hit = db.Standardize(q, year);
     return hit is null ? Results.NotFound(new { q, standardized = (string?)null })
         : Results.Ok(new { q, guid = hit.Value.Place.Guid, standardized = hit.Value.Standardized });
 });
 
-app.MapGet("/api/places/frex", (bool? localOnly) =>
+app.MapGet("/api/places/frex", (bool? localOnly, FrexStore store) =>
 {
-    var db = PlaceDemo.Build();
+    var db = LoadPlacesShared(store, out _);
     var jsonl = FrexPlaces.ExportJsonl(db,
         localOnly == true ? FrexPlaceScope.LocalOnly : FrexPlaceScope.Full, "Project author");
     return Results.File(System.Text.Encoding.UTF8.GetBytes(jsonl),
         "application/x-ndjson", "places.frex.jsonl");
 });
 
+// Fast bulk place management: paged search, dedupe/merge preview,
+// batch standardize, container tree/open (person-card GUID link).
+app.MapGet("/api/places/page", (string? q, int? skip, int? take, int? year, FrexStore store) =>
+{
+    var db = LoadPlacesShared(store, out _);
+    var page = Genealogy.Graph.Places.PlaceBulk.SearchPaged(
+        db, q, skip ?? 0, take ?? 100, year);
+    return Results.Ok(new
+    {
+        total = page.Total, skip = page.Skip, take = page.Take, hasMore = page.HasMore,
+        items = page.Items.Select(p => new
+        {
+            guid = p.Guid, name = p.Name, kind = p.Kind.ToString(),
+            formatted = db.FormatFull(p.Guid, year),
+            parentPlaceGuid = p.ParentPlaceGuid,
+            address = p.Address?.Display(), // private masked
+            originalWording = p.OriginalWording,
+        }).ToArray(),
+    });
+});
+app.MapGet("/api/places/{guid:guid}/open", (Guid guid, FrexStore store) =>
+{
+    var db = LoadPlacesShared(store, out _);
+    var view = db.Open(guid);
+    return view is null ? Results.NotFound()
+        : Results.Ok(new
+        {
+            guid = view.Place.Guid, name = view.Place.Name,
+            kind = view.Place.Kind.ToString(),
+            formatted = db.FormatFull(guid),
+            path = view.Path.Select(p => new { p.Guid, p.Name }).ToArray(),
+            children = view.Children.Select(p => new
+                { p.Guid, p.Name, kind = p.Kind.ToString() }).ToArray(),
+            descendants = view.Descendants.Count,
+            media = view.Media.Select(m => new
+                { kind = m.Kind.ToString(), m.Uri, m.Title }).ToArray(),
+            address = view.Place.Address?.Display(),
+            originalWording = view.Place.OriginalWording,
+        });
+});
+app.MapGet("/api/places/tree", (FrexStore store) =>
+{
+    var db = LoadPlacesShared(store, out _);
+    return Results.Ok(Genealogy.Graph.Places.PlaceBulk.ContainerTree(db)
+        .Select(r => new
+        {
+            guid = r.Place.Guid, name = r.Place.Name,
+            kind = r.Place.Kind.ToString(), depth = r.Depth,
+            childCount = r.ChildCount, path = r.Path,
+        }).ToArray());
+});
+app.MapGet("/api/places/dedupe", (FrexStore store) =>
+{
+    var db = LoadPlacesShared(store, out _);
+    return Results.Ok(Genealogy.Graph.Places.PlaceBulk.DedupeCandidates(db)
+        .Select(c => new
+        {
+            score = c.Score, reasons = c.Reasons,
+            a = new { c.A.Guid, formatted = db.FormatFull(c.A.Guid) },
+            b = new { c.B.Guid, formatted = db.FormatFull(c.B.Guid) },
+        }).ToArray());
+});
+app.MapPost("/api/places/batch-standardize", (string[] typed, FrexStore store) =>
+{
+    var db = LoadPlacesShared(store, out _);
+    return Results.Ok(Genealogy.Graph.Places.PlaceBulk
+        .BatchStandardize(db, typed)
+        .Select(i => new { i.Typed, i.Guid, i.Standardized, i.Resolved })
+        .ToArray());
+});
+
+// Person/event location editing in main program, same shared store:
+// edit place once by GUID; assign event place GUID on person card.
+app.MapPut("/api/places/{guid:guid}", (Guid guid, PlaceEditRequest req, FrexStore store) =>
+{
+    var revision = store.PlacesRevision;
+    var db = LoadPlacesShared(store, out var seeded);
+    var place = db.ByGuid(guid);
+    if (place is null) return Results.NotFound(new { guid });
+    var edited = place with
+    {
+        Name = string.IsNullOrWhiteSpace(req.Name) ? place.Name : req.Name.Trim(),
+        Kind = Enum.TryParse<PlaceKind>(req.Kind, true, out var kind) ? kind : place.Kind,
+        ParentPlaceGuid = req.ParentPlaceGuid ?? place.ParentPlaceGuid,
+        OriginalWording = req.OriginalWording ?? place.OriginalWording,
+        Privacy = Enum.TryParse<PlacePrivacy>(req.Privacy, true, out var pv) ? pv : place.Privacy,
+        Address = req.Street is null && req.PostalCode is null ? place.Address
+            : new PlaceAddress(req.Street, req.Unit, req.PostalCode,
+                req.OriginalWording,
+                Enum.TryParse<PlacePrivacy>(req.AddressPrivacy, true, out var ap)
+                    ? ap : PlacePrivacy.LivingPrivate),
+        Latitude = req.Latitude ?? place.Latitude,
+        Longitude = req.Longitude ?? place.Longitude,
+    };
+    if (req.Latitude is not null && req.Longitude is not null)
+        edited = edited with
+        {
+            CoordinateAssertions = edited.Coordinates.Append(
+                new CoordinateAssertion(req.Latitude.Value, req.Longitude.Value,
+                    CoordinatePrecision.Place, "main program edit",
+                    DateTimeOffset.UtcNow, "main program")).ToList(),
+        };
+    db.Replace(edited);
+    var issues = db.ValidateContainers();
+    if (issues.Count > 0) return Results.BadRequest(new { issues });
+    try { store.SavePlaces(db, store.PlacesRevision); }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+    return Results.Ok(new
+    {
+        guid, formatted = db.FormatFull(guid), seededDemo = seeded,
+        revision = store.PlacesRevision,
+    });
+});
+app.MapPost("/api/places", (PlaceEditRequest req, FrexStore store) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Name))
+        return Results.BadRequest(new { error = "name required" });
+    var revision = store.PlacesRevision;
+    var db = LoadPlacesShared(store, out var seeded);
+    var place = db.AddLocal(req.Name.Trim(),
+        Enum.TryParse<PlaceKind>(req.Kind, true, out var kind) ? kind : PlaceKind.Other,
+        req.County, req.State, req.Country, req.Latitude, req.Longitude,
+        parentPlaceGuid: req.ParentPlaceGuid,
+        originalWording: req.OriginalWording);
+    try { store.SavePlaces(db, store.PlacesRevision); }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+    return Results.Ok(new { guid = place.Guid, formatted = db.FormatFull(place.Guid) });
+});
+app.MapPost("/api/people/{personId}/events/{role}/place",
+    (string personId, string role, EventPlaceRequest req, FrexStore store) =>
+{
+    var db = LoadPlacesShared(store, out _);
+    if (db.ByGuid(req.PlaceGuid) is null)
+        return Results.NotFound(new { req.PlaceGuid });
+    var link = store.AssignEventPlace(personId, role, req.PlaceGuid);
+    return Results.Ok(new
+    {
+        link.PersonId, link.Role, link.PlaceGuid,
+        formatted = db.FormatFull(req.PlaceGuid),
+    });
+});
+app.MapGet("/api/people/{personId}/places", (string personId, FrexStore store) =>
+{
+    var db = LoadPlacesShared(store, out _);
+    return Results.Ok(store.LoadPersonPlaceLinks()
+        .Where(l => l.PersonId == personId)
+        .Select(l => new
+        {
+            l.Role, l.PlaceGuid, formatted = db.FormatFull(l.PlaceGuid),
+        }).ToArray());
+});
+
+// Event location edit propagation (FTM-style, preview-first): edit
+// at one event, list every matching use + near variants with
+// investigation warnings, apply per-item / all-exact / none.
+static List<EventPlaceUse> UsesFrom(FrexStore store, EventEditRequest req)
+    => req.Uses is { Length: > 0 } supplied
+        ? supplied.Select(u => new EventPlaceUse(
+            u.Id, u.PersonId, u.Role, u.PersonName, u.Year, u.PlaceGuid,
+            u.TypedPlace, u.OriginalWording, null, u.Latitude, u.Longitude)).ToList()
+        : store.LoadPersonPlaceLinks().Select(l => new EventPlaceUse(
+            $"{l.PersonId}:{l.Role}", l.PersonId, l.Role, PlaceGuid: l.PlaceGuid)).ToList();
+static object PreviewPayload(PlaceDatabase db, PropagationPreview preview) => new
+{
+    sourceUseId = preview.SourceUseId, isFieldEdit = preview.IsFieldEdit,
+    correctedPlaceGuid = preview.CorrectedPlace.Guid,
+    correctedFormatted = db.FormatFull(preview.CorrectedPlace.Guid),
+    exactCount = preview.ExactCount, variantCount = preview.VariantCount,
+    warningCount = preview.WarningCount,
+    items = preview.Items.Select(i => new
+    {
+        useId = i.Use.Id, i.Use.PersonId, i.Use.PersonName, i.Use.Role,
+        i.Use.Year, match = i.Match.ToString(), i.MatchReason,
+        i.Before, i.After, i.DefaultSelected,
+        warnings = i.Warnings.Select(w => new
+        {
+            w.Code, severity = w.Severity.ToString(), w.Message,
+            w.Guidance, w.RelatedPlaceGuids, w.DistanceKm,
+        }).ToArray(),
+    }).ToArray(),
+};
+app.MapPost("/api/places/event-edit/preview",
+    (EventEditRequest req, FrexStore store) =>
+{
+    var db = LoadPlacesShared(store, out _);
+    var corrected = db.ByGuid(req.NewPlaceGuid);
+    if (corrected is null) return Results.NotFound(new { req.NewPlaceGuid });
+    try
+    {
+        var preview = PlacePropagation.Preview(
+            db, UsesFrom(store, req), req.SourceUseId, corrected);
+        return Results.Ok(PreviewPayload(db, preview));
+    }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+app.MapPost("/api/places/event-edit/apply",
+    (EventEditRequest req, FrexStore store) =>
+{
+    var db = LoadPlacesShared(store, out _);
+    var corrected = db.ByGuid(req.NewPlaceGuid);
+    if (corrected is null) return Results.NotFound(new { req.NewPlaceGuid });
+    var uses = UsesFrom(store, req);
+    try
+    {
+        var preview = PlacePropagation.Preview(db, uses, req.SourceUseId, corrected);
+        var selection = Enum.TryParse<PropagationSelection>(
+            req.Selection, true, out var sel) ? sel : PropagationSelection.PerItem;
+        var report = PlacePropagation.Apply(db, uses, preview, selection,
+            req.SelectedUseIds);
+        // Persist place changes (legacy split) + updated event links.
+        try { store.SavePlaces(db, store.PlacesRevision); }
+        catch (InvalidOperationException ex)
+        { return Results.Conflict(new { error = ex.Message }); }
+        store.SavePersonPlaceLinks(report.UpdatedUses
+            .Where(u => u.PlaceGuid is not null)
+            .Select(u => new PersonPlaceLink(u.PersonId, u.PlaceGuid!.Value, u.Role)));
+        return Results.Ok(new
+        {
+            report.Summary, report.UpdatedUseIds, report.HeldUseIds,
+            report.LegacyPlaceGuid, revision = store.PlacesRevision,
+        });
+    }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+app.MapGet("/api/places/{guid:guid}/investigate",
+    (Guid guid, int? year, string? typed, double? lat, double? lon, FrexStore store) =>
+{
+    var db = LoadPlacesShared(store, out _);
+    var place = db.ByGuid(guid);
+    if (place is null) return Results.NotFound(new { guid });
+    var use = new EventPlaceUse("investigate", "", "event",
+        Year: year, PlaceGuid: guid, TypedPlace: typed,
+        Latitude: lat, Longitude: lon);
+    return Results.Ok(PlacePropagation.Investigate(db, use, place)
+        .Select(w => new
+        {
+            w.Code, severity = w.Severity.ToString(), w.Message,
+            w.Guidance, w.RelatedPlaceGuids, w.DistanceKm,
+        }).ToArray());
+});
+
+// Ancestry multi-kit import: JSON batch, one file per kit (CSV/TSV
+// content), preview -> confirm/cancel. GUID-keyed, never name-merged;
+// confirmed observations persist and feed the blind builder.
+app.MapGet("/api/ancestry/kits", (DemoStore store) => Results.Ok(new
+{
+    kits = store.Ancestry.Store.Kits.Select(k => new
+    {
+        kitId = k.KitId, name = k.KitName, home = k.IsHomeKit,
+        meta = store.Ancestry.Store.KitMeta(k.KitId),
+    }).ToArray(),
+    matches = store.Ancestry.Store.Matches.Count,
+    sharedMatches = store.Ancestry.Store.SharedMatches.Count,
+    note = "Observations only; no scraping, never raw DNA.",
+}));
+app.MapPost("/api/ancestry/import/preview",
+    (AncestryImportRequest req, DemoStore store) =>
+    {
+        if (req.Files is null || req.Files.Length == 0)
+            return Results.BadRequest(new
+                { error = "Send files: [{fileName, content, homeKitId, ownerName, managerName, permission, control}]." });
+        try
+        {
+            var inputs = req.Files.Select(f => new AncestryKitFileInput(
+                f.FileName, f.Content, f.HomeKitId, f.HomeKitName,
+                f.OwnerPersonId, f.OwnerName, f.ManagerId, f.ManagerName,
+                Enum.TryParse<KitPermission>(f.Permission, true, out var perm)
+                    ? perm : KitPermission.ViewOnly,
+                Enum.TryParse<KitControl>(f.Control, true, out var ctrl)
+                    ? ctrl : KitControl.MatchOnly,
+                f.MakePrimary)).ToList();
+            return Results.Ok(store.Ancestry.Preview(inputs, req.AccessorPersonId));
+        }
+        catch (ArgumentException ex)
+        { return Results.BadRequest(new { error = ex.Message }); }
+    }).DisableAntiforgery();
+app.MapPost("/api/ancestry/import/{previewId}/confirm",
+    async (string previewId, HttpRequest request, DemoStore store) =>
+    {
+        Dictionary<Guid, KitImportDecision>? decisions = null;
+        if (request.ContentLength > 0)
+        {
+            var body = await request.ReadFromJsonAsync<AncestryConfirmRequest>();
+            decisions = body?.Decisions?.ToDictionary(
+                kv => Guid.Parse(kv.Key),
+                kv => Enum.TryParse<KitImportDecision>(kv.Value, true, out var d)
+                    ? d : KitImportDecision.Later);
+        }
+        try { return Results.Ok(store.Ancestry.Confirm(previewId, decisions)); }
+        catch (ArgumentException ex)
+        { return Results.NotFound(new { error = ex.Message }); }
+        catch (InvalidOperationException ex)
+        { return Results.BadRequest(new { error = ex.Message }); }
+    }).DisableAntiforgery();
+app.MapPost("/api/ancestry/import/{previewId}/cancel",
+    (string previewId, DemoStore store) => store.Ancestry.Cancel(previewId)
+        ? Results.Ok(new { cancelled = true, note = "Preview discarded; nothing imported." })
+        : Results.NotFound(new { error = "Unknown or already-used import preview." }))
+    .DisableAntiforgery();
+app.MapGet("/api/ancestry/blind-build/{homeKitId:guid}",
+    (Guid homeKitId, DemoStore store) =>
+    {
+        var build = store.Ancestry.BuildBlind(homeKitId);
+        return Results.Ok(new
+        {
+            homeKitId,
+            clusters = build.Clusters.Count,
+            placements = build.Placements.Count,
+            note = "Blind proposals only; placed != accepted.",
+        });
+    });
+
+// Manual data entry: first person, their kits, kit access, and the
+// per-kit import offers those access records produce.
+app.MapGet("/api/people/manual", (DemoStore store) => Results.Ok(new
+{
+    people = store.ManualEntry.People.ToArray(),
+    access = store.ManualEntry.AccessRecords.ToArray(),
+}));
+app.MapPost("/api/people/manual", (ManualPersonInput input, DemoStore store,
+    FrexStore frex) =>
+{
+    try
+    {
+        var places = LoadPlacesShared(frex, out _);
+        return Results.Ok(store.ManualEntry.CreatePerson(input, places));
+    }
+    catch (ArgumentException ex)
+    { return Results.BadRequest(new { error = ex.Message }); }
+}).DisableAntiforgery();
+app.MapPost("/api/people/manual/{personId:guid}/kits",
+    (Guid personId, ManualKitInput input, DemoStore store) =>
+    {
+        try { return Results.Ok(store.ManualEntry.AddKitForPerson(personId, input)); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        { return Results.BadRequest(new { error = ex.Message }); }
+    }).DisableAntiforgery();
+app.MapPost("/api/people/manual/{personId:guid}/kit-access",
+    (Guid personId, KitAccessRequest req, DemoStore store) =>
+    {
+        try
+        {
+            return Results.Ok(store.ManualEntry.RecordKitAccess(
+                personId, req.KitId, req.KitName,
+                Enum.TryParse<DnaService>(req.Service, true, out var svc)
+                    ? svc : DnaService.Ancestry,
+                Enum.TryParse<KitPermission>(req.Access, true, out var access)
+                    ? access : KitPermission.ViewOnly,
+                req.OwnerPersonId, req.OwnerName,
+                note: req.Note));
+        }
+        catch (ArgumentException ex)
+        { return Results.BadRequest(new { error = ex.Message }); }
+    }).DisableAntiforgery();
+app.MapGet("/api/people/manual/{personId:guid}/kit-access",
+    (Guid personId, DemoStore store) =>
+        Results.Ok(store.ManualEntry.AccessibleKits(personId)));
+app.MapGet("/api/ancestry/import/offers/{personId:guid}",
+    (Guid personId, DemoStore store) => Results.Ok(new
+    {
+        prompts = store.Ancestry.OfferAccessibleKits(personId),
+        note = "Prompt per accessible kit at preview: Import, Skip or Later.",
+    }));
+
+// Store status / canonical export / backup / FREX import (thin UI).
+app.MapGet("/api/store/status", (FrexStore store) => Results.Ok(store.Status()));
+app.MapGet("/api/store/export", (FrexStore store) => Results.File(
+    System.Text.Encoding.UTF8.GetBytes(store.ExportJsonl()),
+    "application/x-ndjson", "frex-export.jsonl"));
+app.MapPost("/api/store/backup", (FrexStore store) =>
+{
+    var path = store.Backup(Path.Combine(
+        Path.GetDirectoryName(store.Path)!, "backups",
+        $"frex-{DateTime.UtcNow:yyyyMMdd-HHmmss}.db"));
+    return Results.Ok(new { backup = path });
+});
+app.MapPost("/api/store/import", async (HttpRequest request, FrexStore store, DemoStore demo) =>
+{
+    using var reader = new StreamReader(request.Body);
+    var jsonl = await reader.ReadToEndAsync();
+    if (string.IsNullOrWhiteSpace(jsonl))
+        return Results.BadRequest(new { error = "POST FREX JSONL body." });
+    var report = store.ImportJsonl(jsonl, "api-import");
+    if (store.LoadTree() is { } tree) demo.RestoreTree(tree);
+    return Results.Ok(report);
+}).DisableAntiforgery();
+
 app.Run();
 
 public sealed record CypherRequest(string Query);
+public sealed record AncestryImportRequest(
+    AncestryFileDto[]? Files, Guid? AccessorPersonId = null);
+public sealed record AncestryConfirmRequest(
+    Dictionary<string, string>? Decisions);
+public sealed record KitAccessRequest(
+    Guid KitId, string KitName, string? Service = null,
+    string? Access = null, Guid? OwnerPersonId = null,
+    string? OwnerName = null, string? Note = null);
+public sealed record AncestryFileDto(
+    string FileName, string Content, Guid? HomeKitId = null,
+    string? HomeKitName = null, Guid? OwnerPersonId = null,
+    string? OwnerName = null, Guid? ManagerId = null,
+    string? ManagerName = null, string? Permission = null,
+    string? Control = null, bool MakePrimary = false);
 public sealed record AiRequest(string Question);
+
+
+public sealed record PlaceEditRequest(
+    string? Name = null, string? Kind = null, string? County = null,
+    string? State = null, string? Country = null,
+    Guid? ParentPlaceGuid = null, string? OriginalWording = null,
+    string? Privacy = null, string? Street = null, string? Unit = null,
+    string? PostalCode = null, string? AddressPrivacy = null,
+    double? Latitude = null, double? Longitude = null);
+public sealed record EventPlaceRequest(Guid PlaceGuid);
+public sealed record EventUseDto(
+    string Id, string PersonId, string Role, string? PersonName = null,
+    int? Year = null, Guid? PlaceGuid = null, string? TypedPlace = null,
+    string? OriginalWording = null, double? Latitude = null,
+    double? Longitude = null);
+public sealed record EventEditRequest(
+    string SourceUseId, Guid NewPlaceGuid, EventUseDto[]? Uses = null,
+    string? Selection = null, string[]? SelectedUseIds = null);

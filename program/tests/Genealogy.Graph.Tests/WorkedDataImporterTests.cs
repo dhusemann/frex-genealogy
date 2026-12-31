@@ -50,7 +50,7 @@ public class WorkedDataImporterTests
             "Eleanor 66 cM / 5 segments, longest segment 22 cM. " +
             "MRCA: Synthetic Ancestor & Synthetic Spouse. " +
             "Path: Synthetic Match > Synthetic Parent > Synthetic Ancestor. " +
-            "GUID BE541D92-1913-4865-9167-03BBB65D7797. Half 1st cousin.");
+            "GUID 11111111-2222-3333-4444-555555555555. Half 1st cousin.");
         note.SharedCentimorgans.Should().Be(66);
         note.SegmentCount.Should().Be(5);
         note.LongestSegmentCentimorgans.Should().Be(22);

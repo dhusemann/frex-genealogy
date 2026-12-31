@@ -36,6 +36,13 @@ public sealed class DemoStore
 
     /// <summary>Kit-management import dialog staging (preview/confirm/cancel).</summary>
     public KitImportService KitImport { get; }
+
+    /// <summary>Ancestry multi-kit batch import (per-kit CSV/TSV,
+    /// preview/confirm/cancel, dedupe re-import, blind feed).</summary>
+    public AncestryMultiKitImportService Ancestry { get; }
+
+    /// <summary>Manual person entry + kit-access records.</summary>
+    public ManualPersonEntryService ManualEntry { get; }
     public GedcomImportService GedcomImport { get; } = new();
     public VendorImportService VendorImport { get; } = new();
 
@@ -129,6 +136,46 @@ public sealed class DemoStore
                + "Observations only, no raw data.",
     };
     public GedcomMarkerLinkReport? LastGedcomMarkerReport { get; private set; }
+
+    /// <summary>Restore persisted Ancestry observations + kit registry
+    /// (owner/manager/permission meta) after restart.</summary>
+    public void RestoreAncestry(AncestryObservationSnapshot snapshot)
+    {
+        Ancestry.Store.Restore(snapshot);
+        foreach (var kit in snapshot.Kits)
+        {
+            var control = Enum.TryParse<KitControl>(kit.Control, out var c)
+                ? c : KitControl.MatchOnly;
+            KitManager.RegisterKit(new KitObservation(
+                kit.KitId, kit.KitName, DnaService.Ancestry, kit.IsHomeKit),
+                control, "ancestry-restore");
+            if (kit.IsHomeKit && kit.OwnerName is { Length: > 0 } owner
+                && MultiKit.PersonOfKit(kit.KitId) is null)
+            {
+                var person = kit.OwnerPersonId is { } pid
+                             && MultiKit.Person(pid) is null
+                    ? MultiKit.CreatePerson(owner, kit.KitId,
+                        "Restored Ancestry kit owner.", pid)
+                    : KitManager.CreateOwner(owner, kit.KitId,
+                        "Restored Ancestry kit owner.", "ancestry-restore");
+                if (kit.ManagerName is { Length: > 0 } managerName)
+                {
+                    var manager = kit.ManagerId is { } mid
+                                  && KitManager.Manager(mid) is { } existing
+                        ? existing
+                        : KitManager.RegisterManager(managerName,
+                            managerId: kit.ManagerId, actor: "ancestry-restore");
+                    var permission = Enum.TryParse<KitPermission>(
+                        kit.Permission, out var perm) ? perm : KitPermission.ViewOnly;
+                    KitManager.AssignSupport(manager.ManagerId, person.PersonId,
+                        permission, "ancestry-restore",
+                        "Restored support assignment; manager is not the owner.",
+                        kit.KitId);
+                }
+            }
+        }
+        KitManager.SyncOwnersFromRegistry();
+    }
     public MultiKitRegistry MultiKit => KitManager.MultiKit;
     public TreeBuildResult Build { get; }
     public ProposalReview Review { get; }
@@ -140,6 +187,9 @@ public sealed class DemoStore
     public DemoStore()
     {
         KitImport = new KitImportService(KitManager);
+        Ancestry = new AncestryMultiKitImportService(KitManager);
+        ManualEntry = new ManualPersonEntryService(KitManager);
+        Ancestry.ManualEntry = ManualEntry;
         var sample = SyntheticSample.Build();
         Observations = sample with
         {
@@ -267,6 +317,18 @@ public sealed class DemoStore
     /// Sample loads are labelled synthetic; never claim his tree is loaded.</summary>
     public RealTreeLoadResult? RealTree { get; private set; }
 
+    /// <summary>Persistence hook: fired whenever a tree is installed
+    /// (import confirm / load / vendor confirm). Program.cs saves it to
+    /// the FREX store so the import survives restart.</summary>
+    public Action<RealTreeLoadResult>? OnTreeInstalled { get; set; }
+
+    /// <summary>Restore a persisted tree on startup (no re-save).</summary>
+    public void RestoreTree(RealTreeLoadResult tree)
+    {
+        RealTree = tree;
+        Graph.AddToGraph(tree);
+    }
+
     /// <summary>Blank-DNA-base-first project (DNA imported before GEDCOM;
     /// DNA Markers GUID is the linking key). Starts blank on purpose.</summary>
     public DnaBaseProject DnaBase { get; private set; } = new("DNA base (blank)");
@@ -325,6 +387,7 @@ public sealed class DemoStore
         TreeLoadProgressLog.AddRange(result.Progress.Select(p =>
             $"{p.RecordsRead} records, {p.PeopleLoaded} people, {p.Fraction:P0}"));
         Graph.AddToGraph(RealTree);
+        OnTreeInstalled?.Invoke(RealTree);
         if (result.MarkerReport.LinkingEnabled)
         {
             DnaBase.ImportDna(new DnaObservationSet(KnownKitObservations(), [], []),
@@ -456,6 +519,7 @@ public sealed class DemoStore
             LastMergeReport = null;
         }
         Graph.AddToGraph(RealTree);
+        OnTreeInstalled?.Invoke(RealTree);
         return RealTree;
     }
 
@@ -603,6 +667,7 @@ public sealed class DemoStore
         RealTree = result.InstalledTree;
         LastMergeReport = null;
         Graph.AddToGraph(RealTree);
+        OnTreeInstalled?.Invoke(RealTree);
         return result;
     }
 

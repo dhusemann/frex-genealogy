@@ -24,6 +24,7 @@
   <button data-tab="genogram">Genogram + DNA</button>
   <button data-tab="gedmatch">GEDmatch + chromosome browser</button>
   <button data-tab="workbench">Workbench + FAN + cemetery</button>
+  <button data-tab="places">Places (bulk)</button>
 </nav>
 <main>
   <section id="tab-person">
@@ -43,6 +44,7 @@
       <p id="real-tree-status">No real tree loaded. Export GEDCOM from Ancestry/FTM and upload it here, or load the synthetic sample.</p>
       <button id="open-gedcom-import" type="button">Import GEDCOM…</button>
       <button id="load-sample-tree" type="button">Load synthetic sample</button>
+      <p id="store-status" class="note">Store: checking…</p>
       <div id="real-tree-people"></div>
     </div>
     <div id="birth-callouts"></div>
@@ -212,6 +214,22 @@
       <button id="wb-refresh" type="button">Load Elias Hartwell workbench</button>
       <button id="wb-report" type="button">Download report</button>
       <div id="wb-out" aria-live="polite"></div>
+    </div>
+  </section>
+  <section id="tab-places" hidden>
+    <h2>Place manager — fast bulk</h2>
+    <p class="note">Paged/virtualized list (100/page, server-side), keyboard:
+    ↑/↓ move, Enter open container, / focus search, PgUp/PgDn page.
+    Dedupe and geocode are preview-first; nothing merges or overwrites
+    without approval. Separate tool: <code>frex-places</code> CLI, same store.</p>
+    <div class="card">
+      <label>Search <input id="pl-q" type="search" placeholder="place name"></label>
+      <button id="pl-prev" type="button">← Prev</button>
+      <button id="pl-next" type="button">Next →</button>
+      <span id="pl-status" aria-live="polite"></span>
+      <div id="pl-list" role="listbox" aria-label="Places" tabindex="0"
+           style="max-height:50vh;overflow:auto"></div>
+      <div id="pl-open" aria-live="polite"></div>
     </div>
   </section>
 </main>
