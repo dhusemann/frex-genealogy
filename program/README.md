@@ -120,9 +120,16 @@ Or use the script, which cleans `TestResults/` first and builds an
 HTML report if ReportGenerator is installed:
 
 ```
-.\coverage.ps1        # Windows
+.\coverage.bat        # Windows (recommended)
 ./coverage.sh         # Linux/macOS
 ```
+
+On Windows use `coverage.bat`: `coverage.ps1` is unsigned, so a
+plain `.\coverage.ps1` is blocked by the default execution policy
+("not digitally signed"). The batch file runs it with
+`powershell -ExecutionPolicy Bypass -File .\coverage.ps1`, which
+applies to that run only and changes no machine setting. Running
+that PowerShell command directly works too.
 
 Optional HTML report tool, one-time install:
 
