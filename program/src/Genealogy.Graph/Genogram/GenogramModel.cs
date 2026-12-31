@@ -203,14 +203,21 @@ public sealed record GenogramAnnotation(
     string? Symbol = null,
     GenogramProvenance? Provenance = null);
 
-/// <summary>Birth event as exchanged in the genogram: children + zygosity.
-/// Wraps the graph BirthEvent model; zygosity Unknown stays Unknown.</summary>
+/// <summary>Birth event as exchanged in the genogram: one delivery,
+/// recorded once (FREX §8.4). The child has exactly one birth event,
+/// carrying the workbench birth conclusion; the mother/parents have
+/// one birth event per delivery, single or multiple children grouped
+/// in it. Same record both sides — never duplicated per child.
+/// ParentIds lists biological parents where known; an absent parent
+/// is unknown, never a placeholder. Zygosity Unknown stays Unknown.</summary>
 public sealed record GenogramBirthEvent(
     Guid Id,
     IReadOnlyList<Guid> ChildIds,
     Zygosity Zygosity = Zygosity.Unknown,
-    int? Year = null)
+    int? Year = null,
+    IReadOnlyList<Guid>? ParentIds = null)
 {
+    public IReadOnlyList<Guid> Parents => ParentIds ?? [];
     public bool IsMultiple => ChildIds.Count > 1;
     public string Label => ChildIds.Count <= 1
         ? "Single birth"
@@ -279,8 +286,23 @@ public sealed record GenogramDocument(
                 issues.Add($"Pattern {g.Key} is used for {names.Count} conditions ({string.Join(", ", names)}); one slot must mean one condition.");
         }
         foreach (var b in Births)
+        {
+            if (b.ChildIds.Count == 0)
+                issues.Add($"Birth event {b.Id} has no children.");
+            if (b.ChildIds.Distinct().Count() != b.ChildIds.Count)
+                issues.Add($"Birth event {b.Id} lists a child more than once.");
             if (b.ChildIds.Any(c => !ids.Contains(c)))
                 issues.Add($"Birth event {b.Id} references a missing child.");
+            if (b.Parents.Any(p => !ids.Contains(p)))
+                issues.Add($"Birth event {b.Id} references a missing parent.");
+            if (b.Parents.Intersect(b.ChildIds).Any())
+                issues.Add($"Birth event {b.Id} lists a parent as its own child.");
+        }
+        // FREX §8.4: a child has exactly one birth event. The same
+        // child in two events is a conflict, never a second birth.
+        foreach (var g in Births.SelectMany(b => b.ChildIds).GroupBy(c => c)
+                     .Where(g => g.Count() > 1))
+            issues.Add($"Child {g.Key} appears in {g.Count()} birth events; a child has exactly one.");
         return issues;
     }
 

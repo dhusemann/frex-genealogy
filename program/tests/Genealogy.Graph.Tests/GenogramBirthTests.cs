@@ -100,6 +100,42 @@ public class GenogramBirthTests
     }
 
     [Fact]
+    public void OneBirthEventPerChildUnknownParentAllowed()
+    {
+        // FREX §8.4: same record both sides; absent parent = unknown.
+        var mother = Guid.NewGuid();
+        var twinA = Guid.NewGuid();
+        var twinB = Guid.NewGuid();
+        GenogramPerson P(Guid id) => new(id, "Synthetic", GenogramGender.Unknown);
+        var doc = new GenogramDocument(
+            [P(mother), P(twinA), P(twinB)], [], [],
+            BirthEvents: [new GenogramBirthEvent(Guid.NewGuid(), [twinA, twinB],
+                Zygosity.Unknown, ParentIds: [mother])]);
+        doc.Validate().Should().BeEmpty();
+
+        // Same child in a second birth event is a conflict.
+        var dup = doc with
+        {
+            BirthEvents =
+            [
+                new GenogramBirthEvent(Guid.NewGuid(), [twinA, twinB]),
+                new GenogramBirthEvent(Guid.NewGuid(), [twinA]),
+            ],
+        };
+        dup.Validate().Should().Contain(i => i.Contains("exactly one"));
+
+        // Parent listed as own child is invalid in both models.
+        new GenogramDocument([P(mother)], [], [],
+                BirthEvents: [new GenogramBirthEvent(Guid.NewGuid(), [mother],
+                    ParentIds: [mother])])
+            .Validate().Should().Contain(i => i.Contains("own child"));
+        new BirthEvent(N(100), [N(1)], [], ParentIds: [N(1)])
+            .Validate().Should().Contain(i => i.Contains("own child"));
+        // No parents at all is valid: both unknown.
+        BirthEvent.Single(N(100), N(1)).IsValid.Should().BeTrue();
+    }
+
+    [Fact]
     public void CypherBirthEventSiblings()
     {
         var graph = new CypherGraph();

@@ -581,12 +581,53 @@ in their own terms.
 
 ### 8.4 Birth Events
 
-A birth event is a record grouping siblings: `single`, `twin`,
-`triplet`, or higher multiple, with zygosity `monozygotic`,
-`dizygotic`, `polyzygotic`, `mixed`, or `unknown`. `unknown` is
-first-class; zygosity MUST NOT be guessed. Multiple births MUST be
-called out in rendering (identical bar, fraternal V, or unknown
-dashed with `?` in genogram rendering, Section 12).
+A birth event is one delivery, recorded once. It is the same record
+seen from both sides — the child's birth and the mother/parents'
+delivery are not two events and MUST NOT be duplicated as one event
+per child plus a separate event on the parents.
+
+```json
+{
+  "type": "birth-event",
+  "id": "018f0000-0000-7000-8000-000000000020",
+  "children": ["018f0000-0000-7000-8000-000000000021",
+               "018f0000-0000-7000-8000-000000000022"],
+  "parents": ["018f0000-0000-7000-8000-000000000023"],
+  "zygosity": "unknown"
+}
+```
+
+**Child side.** A child has exactly one birth event. That event
+carries the child's workbench conclusion (Section 7.3): one birth
+date and one birth place presented on top, with the competing date
+and place assertions, their citations, and any negative evidence
+kept underneath. A second birth-event record naming the same child
+is a conflict to resolve (Section 5.2), never a second birth.
+Siblings of a multiple birth share the one event, so they share its
+concluded date and place; a source giving one twin a different date
+or place is an assertion under the shared event, weighed in the
+workbench, not a separate event for that twin.
+
+**Parent side.** The mother/parents have one birth event per
+delivery: a single birth is an event with one child, twins or
+higher multiples are one event grouping all children of that
+delivery, and each later delivery is its own event. Multiplicity
+(`single`, `twin`, `triplet`, or higher) is derived from the child
+count, not stored as an independent claim that could disagree with
+it.
+
+**Parents.** `parents` lists the biological parents of the delivery
+where known. Either parent MAY be unknown: an absent parent means
+unknown, and a placeholder person MUST NOT be invented to fill the
+slot. Parentage itself remains an assertion (Sections 7 and 8.2);
+adoptive, foster, step, and legal parents attach by relationship
+records, not by rewriting the birth event.
+
+**Zygosity.** `monozygotic`, `dizygotic`, `polyzygotic`, `mixed`,
+or `unknown`. `unknown` is first-class; zygosity MUST NOT be
+guessed from sex, appearance, or a copied tree. Multiple births
+MUST be called out in rendering (identical bar, fraternal V, or
+unknown dashed with `?` in genogram rendering, Section 12).
 
 ---
 

@@ -48,6 +48,14 @@ public sealed record ZygoteGroup(IReadOnlyList<NodeId> Children)
 /// multiple, and zygosity. Here the birth event is a first-class node
 /// grouping its siblings; the tree draws children hanging from the
 /// birth event, identical sets joined by the genogram bar.
+///
+/// Model (FREX §8.4): one delivery, recorded once — the same record
+/// from both sides. A child has exactly one birth event, carrying the
+/// workbench birth conclusion (one date/place, assertions underneath);
+/// the mother/parents have one birth event per delivery, single or
+/// multiple children grouped in it. ParentIds lists biological
+/// parents where known; either may be absent (unknown), never a
+/// placeholder person.
 /// </summary>
 public sealed record BirthEvent(
     NodeId Id,
@@ -121,6 +129,17 @@ public sealed record BirthEvent(
         if (Children.Distinct().Count() != ChildCount)
         {
             issues.Add("Birth event lists a child more than once.");
+        }
+
+        var parents = ParentIds ?? [];
+        if (parents.Distinct().Count() != parents.Count)
+        {
+            issues.Add("Birth event lists a parent more than once.");
+        }
+
+        if (parents.Intersect(Children).Any())
+        {
+            issues.Add("Birth event lists a parent as its own child.");
         }
 
         if (ChildCount > 1 && ZygoteGroups.Count == 0)
