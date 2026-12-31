@@ -37,7 +37,7 @@ public static class FrexPlaces
         : "upstream terms; ids only for Getty/FamilySearch";
 
     public static string ExportJsonl(PlaceDatabase db, FrexPlaceScope scope,
-        string? exportedBy = null)
+        string? exportedBy = null, bool includePrivateAddresses = false)
     {
         var sb = new StringBuilder();
         sb.AppendLine(JsonSerializer.Serialize(new
@@ -55,8 +55,20 @@ public static class FrexPlaces
                 name = p.Name,
                 kind = p.Kind.ToString(),
                 layer = p.Layer.ToString(),
-                latitude = p.Latitude,
-                longitude = p.Longitude,
+                // Living-private coordinates masked unless released.
+                latitude = p.DisplayCoordinates(includePrivateAddresses).Lat,
+                longitude = p.DisplayCoordinates(includePrivateAddresses).Lon,
+                coordinateAssertions = p.Coordinates
+                    .Where(_ => includePrivateAddresses
+                        || p.Privacy != PlacePrivacy.LivingPrivate)
+                    .Select(c => new
+                    {
+                        latitude = c.Latitude, longitude = c.Longitude,
+                        precision = c.Precision.ToString(), source = c.Source,
+                        assertedAt = c.AssertedAt, assertedBy = c.AssertedBy,
+                        confidence = c.Confidence, provider = c.Provider,
+                        providerId = c.ProviderId,
+                    }),
                 alternateNames = p.Names.Select(n => new
                 { name = n.Name, fromYear = n.FromYear, toYear = n.ToYear, language = n.Language, source = n.Source }),
                 jurisdictions = p.JurisdictionList.Select(j => new
@@ -69,6 +81,27 @@ public static class FrexPlaces
                 source = p.Source,
                 license = LicenseFor(p),
                 note = p.Note,
+                parentPlaceGuid = p.ParentPlaceGuid,
+                originalWording = !includePrivateAddresses
+                    && p.Address is { IsPrivate: true } ? null : p.OriginalWording,
+                privacy = p.Privacy.ToString(),
+                // Address separate from name/chain; private (living)
+                // addresses redacted unless explicitly released.
+                address = p.Address is null ? null : new
+                {
+                    street = includePrivateAddresses || !p.Address.IsPrivate ? p.Address.Street : null,
+                    unit = includePrivateAddresses || !p.Address.IsPrivate ? p.Address.Unit : null,
+                    postalCode = includePrivateAddresses || !p.Address.IsPrivate ? p.Address.PostalCode : null,
+                    original = includePrivateAddresses || !p.Address.IsPrivate ? p.Address.Original : null,
+                    privacy = p.Address.Privacy.ToString(),
+                    fromYear = p.Address.FromYear, toYear = p.Address.ToYear,
+                    source = p.Address.Source,
+                    redacted = p.Address.IsPrivate && !includePrivateAddresses,
+                },
+                media = p.Media
+                    .Where(m => includePrivateAddresses || m.Privacy == PlacePrivacy.Public)
+                    .Select(m => new { kind = m.Kind.ToString(), uri = m.Uri,
+                        title = m.Title, source = m.Source, privacy = m.Privacy.ToString() }),
             }));
         foreach (var t in db.Tombstones)
             sb.AppendLine(JsonSerializer.Serialize(new
@@ -189,11 +222,49 @@ public static class FrexPlaces
                 if (Enum.TryParse<ExternalPlaceSystem>(Get(u, "system"), true, out var sys)
                     && Get(u, "id") is { } id)
                     refs.Add(new ExternalPlaceRef(sys, id));
+        PlaceAddress? address = null;
+        if (root.TryGetProperty("address", out var ad) && ad.ValueKind == JsonValueKind.Object)
+            address = new PlaceAddress(Get(ad, "street"), Get(ad, "unit"),
+                Get(ad, "postalCode"), Get(ad, "original"),
+                Enum.TryParse<PlacePrivacy>(Get(ad, "privacy"), true, out var ap)
+                    ? ap : PlacePrivacy.LivingPrivate,
+                GetInt(ad, "fromYear"), GetInt(ad, "toYear"), Get(ad, "source"));
+        var coords = new List<CoordinateAssertion>();
+        if (root.TryGetProperty("coordinateAssertions", out var cas)
+            && cas.ValueKind == JsonValueKind.Array)
+            foreach (var c in cas.EnumerateArray())
+                if (GetDouble(c, "latitude") is { } cla
+                    && GetDouble(c, "longitude") is { } clo)
+                    coords.Add(new CoordinateAssertion(cla, clo,
+                        Enum.TryParse<CoordinatePrecision>(Get(c, "precision"), true, out var cp)
+                            ? cp : CoordinatePrecision.Unknown,
+                        Get(c, "source"),
+                        DateTimeOffset.TryParse(Get(c, "assertedAt"), out var cat) ? cat : null,
+                        Get(c, "assertedBy"),
+                        GetDouble(c, "confidence") ?? 0.8,
+                        Get(c, "provider"), Get(c, "providerId")));
+        var media = new List<PlaceMediaRef>();
+        if (root.TryGetProperty("media", out var ms) && ms.ValueKind == JsonValueKind.Array)
+            foreach (var m in ms.EnumerateArray())
+                if (Get(m, "uri") is { } uri)
+                    media.Add(new PlaceMediaRef(
+                        Enum.TryParse<PlaceMediaKind>(Get(m, "kind"), true, out var mk)
+                            ? mk : PlaceMediaKind.Other,
+                        uri, Get(m, "title"), Get(m, "source"),
+                        Enum.TryParse<PlacePrivacy>(Get(m, "privacy"), true, out var mp)
+                            ? mp : PlacePrivacy.Public));
         return new Place(guid, name,
             Enum.TryParse<PlaceKind>(Get(root, "kind"), true, out var kind) ? kind : PlaceKind.Other,
             Enum.TryParse<PlaceLayer>(Get(root, "layer"), true, out var layer) ? layer : PlaceLayer.Local,
             GetDouble(root, "latitude"), GetDouble(root, "longitude"),
-            names, juris, refs, Get(root, "source"), Get(root, "note"));
+            names, juris, refs, Get(root, "source"), Get(root, "note"))
+        {
+            ParentPlaceGuid = Guid.TryParse(Get(root, "parentPlaceGuid"), out var pg) ? pg : null,
+            OriginalWording = Get(root, "originalWording"),
+            Privacy = Enum.TryParse<PlacePrivacy>(Get(root, "privacy"), true, out var pp)
+                ? pp : PlacePrivacy.Public,
+            Address = address, MediaRefs = media, CoordinateAssertions = coords,
+        };
     }
 
     private static string? Get(JsonElement e, string name)

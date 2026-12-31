@@ -61,7 +61,9 @@ Tab: Workbench + FAN + cemetery; forensic checkbox; card first,
 conflicts/DNA/negative/FAN/cemetery/checklist below; report download.
 
 ## Gaps
-In-memory fixture only — no persistence, no real-tree wiring, no
+Api endpoint serves the synthetic fixture; assertions/negative
+  evidence/DNA alignment persist via the FREX store
+  (docs/persistence.md), real-tree wiring of the endpoint pending, no
 assertion editor UI, no cemetery import (Find a Grave/sexton CSV),
 scoring weights are transparent defaults not calibrated probabilities,
 report is markdown only (no PDF/affidavit), FAN auto-extraction from

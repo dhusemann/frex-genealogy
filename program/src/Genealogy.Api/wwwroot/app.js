@@ -470,3 +470,46 @@ $("wb-refresh").onclick=async()=>{
 $("wb-report").onclick=()=>{const a=document.createElement("a");
   a.href="/api/workbench/report?forensic="+$("wb-forensic").checked;
   a.download="synthetic-workbench-report.md";a.click();};
+
+// Thin store status only (persistence; full UI after features).
+fetch('/api/store/status').then(r=>r.json()).then(d=>{
+  const el=document.querySelector('#store-status'); if(!el)return;
+  const c=d.counts||{};
+  el.textContent=`Store: ${d.path} · schema v${d.schemaVersion} · people ${c.people||0}, families ${c.families||0}, places ${c.places||0}, assertions ${c.assertions||0}, segments ${c.segment_observations||0}`+(d.treeSource?` · tree ${d.treeSource} (restores on restart)`:' · no tree stored yet');
+}).catch(()=>{});
+
+// Places bulk manager: paged fetch, virtualized window render,
+// keyboard navigation (arrows/Enter/PageUp/PageDown, / = search).
+(()=>{const q=document.querySelector("#pl-q");if(!q)return;
+let skip=0,take=100,total=0,items=[],sel=0;
+const list=document.querySelector("#pl-list"),status=document.querySelector("#pl-status");
+async function load(){const r=await fetch(`/api/places/page?q=${encodeURIComponent(q.value)}&skip=${skip}&take=${take}`);
+const d=await r.json();items=d.items;total=d.total;sel=0;render();
+status.textContent=`${total?skip+1:0}–${skip+items.length} of ${total}`;}
+function render(){const rowH=28,start=Math.max(0,Math.floor(list.scrollTop/rowH)-5);
+const end=Math.min(items.length,start+Math.ceil(list.clientHeight/rowH)+10);
+list.innerHTML=`<div style="height:${items.length*rowH}px;position:relative">`+
+items.slice(start,end).map((p,i)=>{const idx=start+i;return `<div role="option" data-i="${idx}" aria-selected="${idx===sel}"
+style="position:absolute;top:${idx*rowH}px;height:${rowH}px;left:0;right:0;cursor:pointer;${idx===sel?"background:#335":""}">${p.formatted} [${p.kind}]</div>`;}).join("")+"</div>";
+list.querySelectorAll("[data-i]").forEach(el=>el.onclick=()=>{sel=+el.dataset.i;render();open();});}
+async function open(){const p=items[sel];if(!p)return;
+const d=await (await fetch(`/api/places/${p.guid}/open`)).json();
+document.querySelector("#pl-open").innerHTML=`<h3>${d.formatted}</h3>`+
+(d.path.length?`<p>Path: ${d.path.map(x=>x.name).join(" > ")} > ${d.name}</p>`:"")+
+(d.children.length?`<p>Contains: ${d.children.map(c=>c.name+" ["+c.kind+"]").join(", ")}</p>`:"")+
+(d.media.length?`<p>Media: ${d.media.map(m=>m.kind+": "+m.uri).join(", ")}</p>`:"")+
+(d.address?`<p>Address: ${d.address}</p>`:"")+
+(d.originalWording?`<p>Original: ${d.originalWording}</p>`:"");}
+let timer;q.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>{skip=0;load();},150);});
+document.querySelector("#pl-next").onclick=()=>{if(skip+take<total){skip+=take;load();}};
+document.querySelector("#pl-prev").onclick=()=>{skip=Math.max(0,skip-take);load();};
+list.addEventListener("scroll",render);
+list.addEventListener("keydown",e=>{
+if(e.key==="ArrowDown"){e.preventDefault();sel=Math.min(items.length-1,sel+1);render();}
+else if(e.key==="ArrowUp"){e.preventDefault();sel=Math.max(0,sel-1);render();}
+else if(e.key==="Enter"){e.preventDefault();open();}
+else if(e.key==="PageDown"){e.preventDefault();if(skip+take<total){skip+=take;load();}}
+else if(e.key==="PageUp"){e.preventDefault();skip=Math.max(0,skip-take);load();}
+else if(e.key==="/"){e.preventDefault();q.focus();}});
+document.querySelector('[data-tab="places"]').addEventListener("click",load);
+})();

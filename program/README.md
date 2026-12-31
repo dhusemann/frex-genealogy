@@ -95,7 +95,93 @@ ParticipationEdge kept as stored form.
   place GUIDs in workbench/FAN/cemetery. FREX places JSONL
   local-only or full, source/license, tombstones, conflict
   preview, local overwrite only per-GUID approval.
-  Api /api/places, /standardize, /frex.
+  Api /api/places, /standardize, /frex. Event location edit
+  propagation: preview all matching events + near variants,
+  per-item/all-exact/none, investigation warnings (same-name
+  cities, city/county distance, jurisdiction as-of date, coords,
+  address mismatch); CLI investigate/event-edit.
+- Synthetic 300-person location dataset (2026-12-31, test fixture
+  `SyntheticLocationDataset`): deterministic, labelled synthetic,
+  300 persons / 376 places / 900 event place uses. Same-name cities
+  in six states, far city/county filings, historical names +
+  jurisdictions, cemetery section/lot/plot and church containers,
+  private living addresses, offline geocode rows, propagation
+  exact/near-variant candidates. 14 tests: search, standardize
+  (single + batch), investigate, propagation, dedupe, container
+  open/tree, private masking, geocode approval at that scale.
+- Ancestry multi-kit import (2026-12-31): point at one CSV/TSV
+  match-list file per kit, many kits at once; preview (counts,
+  warnings, errors) then confirm/cancel — preview mutates nothing.
+  Kits keyed by GUID, never merged by name; owner, manager and
+  permission (controlled/notes/view) are separate facts per kit.
+  Shared cM, segments, longest segment, side and shared-match
+  GUIDs read when columns are present. Re-import dedupes by kit
+  pair (new/updated/unchanged; an older file never overwrites a
+  newer observation). Feeds the blind DNA tree builder (proposals
+  only). Persisted in FrexStore (schema v4) + FREX JSONL.
+  Api /api/ancestry/kits, /import/preview, /import/{id}/confirm,
+  /import/{id}/cancel, /blind-build/{homeKitId}.
+- Manual person entry + kit access (2026-12-31): person first —
+  create the first person by hand (name, dates, places; typed
+  wording kept verbatim, standardised place GUID linked), attach
+  their kit data (owner link, primary kit), and record which
+  other kits they can access/manage at controlled, notes-only or
+  view-only level. Access is separate from ownership and never
+  moves it. DNA kit import offers the accessible kits and prompts
+  per kit at preview (Import / Skip / Later for each; confirm
+  refuses without a decision for every prompted kit); a batch
+  file for a kit with no access record is blocked — others' kits
+  are never auto-imported. Persisted (manual_people, kit_access)
+  + FREX JSONL. Api /api/people/manual (+ /kits, /kit-access),
+  /api/ancestry/import/offers/{personId}. No dedicated web form
+  yet — Api/core only.
+
+## Tests and code coverage
+
+279 tests (xUnit + FluentAssertions) in `tests/Genealogy.Gedcom.Tests`
+and `tests/Genealogy.Graph.Tests`. Coverlet (`coverlet.collector`,
+central version in Directory.Packages.props) is referenced by both
+test projects.
+
+Plain test run, from `program/`:
+
+```
+dotnet test Genealogy.sln
+```
+
+With coverage (Cobertura XML per test project under `TestResults/`):
+
+```
+dotnet test Genealogy.sln --settings coverage.runsettings --collect:"XPlat Code Coverage"
+```
+
+Or use the script, which cleans `TestResults/` first and builds an
+HTML report if ReportGenerator is installed:
+
+```
+.\coverage.bat        # Windows (recommended)
+./coverage.sh         # Linux/macOS
+```
+
+On Windows use `coverage.bat`: `coverage.ps1` is unsigned, so a
+plain `.\coverage.ps1` is blocked by the default execution policy
+("not digitally signed"). The batch file runs it with
+`powershell -ExecutionPolicy Bypass -File .\coverage.ps1`, which
+applies to that run only and changes no machine setting. Running
+that PowerShell command directly works too.
+
+Optional HTML report tool, one-time install:
+
+```
+dotnet tool install -g dotnet-reportgenerator-globaltool
+```
+
+Then re-run the script; report lands in `coverage-report/index.html`
+with a text summary printed. `coverage.runsettings` excludes test
+assemblies and generated code. Note: coverage only counts assemblies
+the tests load — Gedcom and Graph (and what they pull in); Api/Console
+UI code is not exercised by the test projects, so it does not appear.
+`TestResults/` and `coverage-report/` are gitignored.
 
 ## Build status (verified 2026-12-29)
 - GEDCOM validator + editor (2026-12-29): streaming validator
@@ -216,7 +302,8 @@ ParticipationEdge kept as stored form.
   segment triangulation, materialize-on-approve, UI review designed only. Graph genogram projection, FAN, compact memory model:
   Nov design fragments, not extracted as compilable code.
 - TMG person view + tree icons: web UI visuals implemented on synthetic
-  demo data (docs/web-ui.md); no persistence/real-data loader yet;
+  demo data (docs/web-ui.md); SQLite persistence with FREX JSONL canonical export/import
+  (docs/persistence.md);
   GEDCOM PEDI import/export mapping not built (links import as Unknown).
 - Reconstructed kits: model + credit on approved placement path;
   automatic segment assignment up a real tree not built (docs/).
