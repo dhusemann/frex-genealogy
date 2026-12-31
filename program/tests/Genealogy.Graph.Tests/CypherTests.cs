@@ -32,7 +32,7 @@ public class CypherTests
     public void MatchParentWhereContainsReturnProperty()
     {
         var result = new CypherExecutor(SampleGraph()).Execute(
-            "MATCH (p:Person)-[:PARENT_OF]->(c:Person) WHERE p.name CONTAINS 'Hartwell' RETURN c.name AS child");
+            "MATCH (p:Person)-[:PARENT_OF]->(c:Person) WHERE p.name CONTAINS 'Grandmother' RETURN c.name AS child");
         result.Rows.Should().ContainSingle().Which["child"].Should().Be("Synthetic Father");
     }
 
@@ -92,11 +92,11 @@ public class CypherTests
     {
         var service = new AiCypherService(
             new StubAiCypherGenerator(
-                "MATCH (p:Person)-[:PARENT_OF]->(c:Person) WHERE p.name CONTAINS 'Hartwell' RETURN c.name AS child",
-                "Children of a Hartwell parent."),
+                "MATCH (p:Person)-[:PARENT_OF]->(c:Person) WHERE p.name CONTAINS 'Grandmother' RETURN c.name AS child",
+                "Children of the grandmother."),
             new CypherExecutor(SampleGraph()));
         var answer = await service.AskAsync("Who are Synthetic Grandmother's children?");
-        answer.Explanation.Should().Contain("Hartwell");
+        answer.Explanation.Should().Contain("grandmother");
         answer.Result!.Rows.Should().ContainSingle().Which["child"].Should().Be("Synthetic Father");
     }
 

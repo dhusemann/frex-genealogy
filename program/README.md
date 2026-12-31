@@ -97,6 +97,46 @@ ParticipationEdge kept as stored form.
   preview, local overwrite only per-GUID approval.
   Api /api/places, /standardize, /frex.
 
+## Tests and code coverage
+
+225 tests (xUnit + FluentAssertions) in `tests/Genealogy.Gedcom.Tests`
+and `tests/Genealogy.Graph.Tests`. Coverlet (`coverlet.collector`,
+central version in Directory.Packages.props) is referenced by both
+test projects.
+
+Plain test run, from `program/`:
+
+```
+dotnet test Genealogy.sln
+```
+
+With coverage (Cobertura XML per test project under `TestResults/`):
+
+```
+dotnet test Genealogy.sln --settings coverage.runsettings --collect:"XPlat Code Coverage"
+```
+
+Or use the script, which cleans `TestResults/` first and builds an
+HTML report if ReportGenerator is installed:
+
+```
+.\coverage.ps1        # Windows
+./coverage.sh         # Linux/macOS
+```
+
+Optional HTML report tool, one-time install:
+
+```
+dotnet tool install -g dotnet-reportgenerator-globaltool
+```
+
+Then re-run the script; report lands in `coverage-report/index.html`
+with a text summary printed. `coverage.runsettings` excludes test
+assemblies and generated code. Note: coverage only counts assemblies
+the tests load — Gedcom and Graph (and what they pull in); Api/Console
+UI code is not exercised by the test projects, so it does not appear.
+`TestResults/` and `coverage-report/` are gitignored.
+
 ## Build status (verified 2026-12-29)
 - GEDCOM validator + editor (2026-12-29): streaming validator
   (structure/tags/pointers/dates/duplicates/header, toggleable,
