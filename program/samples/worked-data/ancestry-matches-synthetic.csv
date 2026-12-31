@@ -1,0 +1,3 @@
+Match Name,Shared cM,Shared Segments,GUID,Estimated Relationship,Match Side,Unweighted cM,Longest Segment cM,Unknown Future Column
+Synthetic Match A,229,12,AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA,2nd cousin,Paternal side,240,41,keep-me-raw
+Synthetic Match B,66,5,BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB,3rd cousin,Maternal side,70,22,keep-me-raw

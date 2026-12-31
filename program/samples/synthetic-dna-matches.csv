@@ -1,0 +1,4 @@
+# SYNTHETIC sample only - invented kits, no real people
+kit_guid,kit_name,match_guid,match_name,shared_cm,segments,service,longest_cm
+00000000-0000-4000-8000-000000000001,Home Kit (synthetic),00000000-0000-4000-8000-0000000000a1,Synthetic A1,229,12,Ancestry,41
+00000000-0000-4000-8000-000000000001,Home Kit (synthetic),00000000-0000-4000-8000-0000000000d1,Synthetic Distant,12,1,Ancestry,12

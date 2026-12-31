@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Genealogy.Domain\Genealogy.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Password-protected zip (ZipCrypto + WinZip AES) reading;
+         System.IO.Compression cannot decrypt. -->
+    <PackageReference Include="SharpZipLib" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+
+    <ProjectReference Include="..\Genealogy.Domain\Genealogy.Domain.csproj" />
+
+    <ProjectReference Include="..\Genealogy.Gedcom\Genealogy.Gedcom.csproj" />
+
+    <ProjectReference Include="..\Genealogy.Dna\Genealogy.Dna.csproj" />
+    <ProjectReference Include="..\Genealogy.Graph\Genealogy.Graph.csproj" />
+
+  </ItemGroup>
+
+</Project>

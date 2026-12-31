@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+
+    <ProjectReference Include="..\Genealogy.Domain\Genealogy.Domain.csproj" />
+    <ProjectReference Include="..\Genealogy.Dna\Genealogy.Dna.csproj" />
+    <ProjectReference Include="..\Genealogy.Gedcom\Genealogy.Gedcom.csproj" />
+
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+
+</Project>

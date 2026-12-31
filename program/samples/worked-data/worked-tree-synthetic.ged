@@ -1,0 +1,33 @@
+0 HEAD
+1 SOUR SyntheticWorkedSample
+1 GEDC
+2 VERS 5.5.1
+0 @I1@ INDI
+1 NAME Synthetic /Ancestor/
+1 SEX M
+1 BIRT
+2 DATE 1 JAN 1900
+2 PLAC Demo Town, Demo, USA
+1 DEAT
+2 DATE 1 JAN 1970
+0 @I2@ INDI
+1 NAME Synthetic /Match/
+1 SEX F
+1 BIRT
+2 DATE 1 JAN 1955
+1 EVEN
+2 TYPE DNA Markers
+2 DESC AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA
+1 NOTE Eleanor 66 cM / 5 segments. MRCA: Synthetic Ancestor & Synthetic Spouse. Path: Synthetic Match > Connector One > Synthetic Ancestor
+1 OBJE
+2 FILE connection-dna-match-black-bg.png
+1 _TAG DNA Match
+0 @I3@ INDI
+1 NAME Living /Person/
+1 BIRT
+2 DATE 1 JAN 1990
+0 @F1@ FAM
+1 HUSB @I1@
+1 CHIL @I2@
+1 CHIL @I3@
+0 TRLR

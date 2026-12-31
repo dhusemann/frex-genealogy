@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Genealogy Engine — Web UI (synthetic demo)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>🧬 Genealogy Engine</h1>
+  <input id="search" type="search" placeholder="Search people… (Ctrl+K)" aria-label="Search people">
+  <button id="theme" type="button">☀ Light</button>
+</header>
+<p class="note">Synthetic demo data only — invented people/kits. Placed ≠ accepted.</p>
+<nav id="tabs">
+  <button data-tab="person" class="active">Person (TMG)</button>
+  <button data-tab="tree">Tree</button>
+  <button data-tab="clusters">Clusters</button>
+  <button data-tab="placements">Placement review</button>
+  <button data-tab="kits">Kit management</button>
+  <button data-tab="dnabase">DNA base first</button>
+  <button data-tab="cypher">Cypher + AI</button>
+  <button data-tab="validate">Validate &amp; fix GEDCOM</button>
+  <button data-tab="genogram">Genogram + DNA</button>
+  <button data-tab="gedmatch">GEDmatch + chromosome browser</button>
+  <button data-tab="workbench">Workbench + FAN + cemetery</button>
+</nav>
+<main>
+  <section id="tab-person">
+    <div id="people-list"></div>
+    <article id="person-view"></article>
+  </section>
+  <section id="tab-tree" hidden>
+    <div class="toolbar">
+      <label>View <select id="tree-filter">
+        <option value="all">All links</option>
+        <option value="biological">Biological (DNA)</option>
+        <option value="legal">Legal</option>
+      </select></label>
+      <span id="legend"></span>
+    </div>
+    <div class="card"><h3>Real tree (GEDCOM)</h3>
+      <p id="real-tree-status">No real tree loaded. Export GEDCOM from Ancestry/FTM and upload it here, or load the synthetic sample.</p>
+      <button id="open-gedcom-import" type="button">Import GEDCOM…</button>
+      <button id="load-sample-tree" type="button">Load synthetic sample</button>
+      <div id="real-tree-people"></div>
+    </div>
+    <div id="birth-callouts"></div>
+    <div id="tree"></div>
+  </section>
+  <section id="tab-clusters" hidden><div id="clusters"></div></section>
+  <section id="tab-placements" hidden><div id="placements"></div></section>
+  <section id="tab-kits" hidden>
+    <h2>Kit management</h2>
+    <button id="open-kit-import" type="button">Import kit…</button>
+    <p class="note">Controlled vs match-only, primary kit, status, last import/review.
+    Auto-review queues proposals only — approval never edits an external site.</p>
+    <div id="kit-list"></div>
+    <h2>Auto-review queue</h2>
+    <div id="review-queue"></div>
+    <h2>Audit history</h2>
+    <div id="kit-audit"></div>
+  </section>
+  <section id="tab-dnabase" hidden>
+    <h2>Blank DNA base first</h2>
+    <p class="note">1 blank DNA base → 2 import DNA kits/matches → 3 import GEDCOM →
+    4 reconcile. The cheat/key: DNA Markers GUID facts on tree persons auto-link
+    exact GUID to DNA-base kits. Never name-only; duplicate/unmatched GUIDs reported.</p>
+    <button id="db-reset" type="button">1. New blank DNA base</button>
+    <button id="db-dna" type="button">2. Import DNA (demo)</button>
+    <button id="db-tree" type="button">3. Import GEDCOM (sample)</button>
+    <button id="db-reconcile" type="button">4. Reconcile by DNA Markers GUID</button>
+    <div id="dna-base"></div>
+  </section>
+  <section id="tab-cypher" hidden>
+    <h2>Cypher (read-only)</h2>
+    <textarea id="cypher" rows="3">MATCH (p:Person)-[r:PARENT_OF]->(c:Person) WHERE r.isBiological = true RETURN p.name AS parent, c.name AS child LIMIT 50</textarea>
+    <button id="run-cypher" type="button">Run Cypher</button>
+    <h2>Ask AI to generate Cypher <small>(offline stub — no live LLM wired)</small></h2>
+    <input id="ai-q" type="text" value="Show adoptive/legal parents" size="48">
+    <button id="run-ai" type="button">Generate + run</button>
+    <pre id="cypher-out"></pre>
+  </section>
+  <section id="tab-validate" hidden>
+    <h2>GEDCOM validator &amp; editor</h2>
+    <p class="note">Grouped issue counts with examples; living names masked.
+    Fixes preview as a dry run first, then download a NEW fixed file —
+    your original is never overwritten.</p>
+    <div class="card">
+      <label>GEDCOM / FTM file <input id="val-file" type="file" accept=".ged,.gedcom,.gdz,.zip,.ftmb,.ftm"></label>
+      <label id="val-password-wrap" hidden>Zip password (protected file detected; never stored)
+        <input id="val-password" type="password" autocomplete="off"></label>
+      <button id="val-run" type="button">Validate</button>
+      <button id="ftm-probe-btn" type="button">Probe FTM file</button>
+      <div id="val-out" aria-live="polite"></div>
+      <div id="ftm-out" aria-live="polite"></div>
+    </div>
+    <div class="card">
+      <h3>Vendor-direct import</h3>
+      <p class="note">TMG project zip, RootsMagic .rmtree, Family Historian
+      GEDCOM 7, FTM .ftm/.ftmb — read directly, read-only. Preview counts
+      and loss first; confirm installs. GEDCOM export is the fallback.</p>
+      <label>Vendor file <input id="vendor-file" type="file"
+        accept=".zip,.rmtree,.rmgc,.ged,.gedcom,.gdz,.ftm,.ftmb,.pjc"></label>
+      <label id="vendor-password-wrap" hidden>Zip password (protected file detected; never stored)
+        <input id="vendor-password" type="password" autocomplete="off"></label>
+      <label>Vendor <select id="vendor-kind">
+        <option value="">Auto-detect</option>
+        <option value="Tmg">TMG</option>
+        <option value="RootsMagic">RootsMagic</option>
+        <option value="FamilyHistorian">Family Historian</option>
+        <option value="FamilyTreeMaker">Family Tree Maker</option>
+      </select></label>
+      <button id="vendor-preview-btn" type="button">Preview vendor import</button>
+      <button id="vendor-confirm-btn" type="button" class="approve" disabled>Confirm import</button>
+      <button id="vendor-cancel-btn" type="button" class="reject">Cancel</button>
+      <div id="vendor-out" aria-live="polite"></div>
+    </div>
+    <div class="card">
+      <h3>Fix rules</h3>
+      <div class="form-grid" id="fix-options">
+        <label><input type="checkbox" data-fix="trimTrailingSpaces" checked> Trim trailing spaces</label>
+        <label><input type="checkbox" data-fix="removeBlankLines" checked> Remove blank lines</label>
+        <label><input type="checkbox" data-fix="splitLongLines" checked> Split lines &gt;255 with CONC</label>
+        <label><input type="checkbox" data-fix="fixLevelJumps" checked> Fix level jumps</label>
+        <label><input type="checkbox" data-fix="addMissingTrlr" checked> Add missing TRLR</label>
+        <label><input type="checkbox" data-fix="removeDuplicates" checked> Remove identical duplicate records</label>
+        <label><input type="checkbox" data-fix="normalizeDates" checked> Normalize DATE formats</label>
+        <label><input type="checkbox" data-fix="stripInvalidCharacters" checked> Strip invalid characters</label>
+        <label><input type="checkbox" data-fix="fixReciprocity" checked> Fix FAMC/FAMS/CHIL back-links</label>
+        <label>Strip tags (comma list, e.g. _APID) <input id="fix-strip" type="text" placeholder="_APID"></label>
+      </div>
+      <button id="fix-dry" type="button">Dry-run fixes (counts only)</button>
+      <button id="fix-download" type="button" class="approve">Download fixed file</button>
+      <div id="fix-out" aria-live="polite"></div>
+    </div>
+  </section>
+  <section id="tab-genogram" hidden>
+    <h2>Genogram + DNA matching</h2>
+    <p class="note">Cards and genogram symbols are complementary: the symbol carries
+    shape/line meaning, the attached card carries name, dates, kit badge and status.
+    Combined is the default; pure symbol and pure card modes remain. Click a symbol
+    or card to select that person. Synthetic fictional demo; living masked by default.</p>
+    <div class="toolbar">
+      <label>Focus <select id="geno-focus"></select></label>
+      <label>Mode <select id="geno-mode">
+        <option value="Combined" selected>Combined card + symbol</option>
+        <option value="SymbolsOnly">Symbols only</option>
+        <option value="CardsOnly">Cards only</option>
+      </select></label>
+      <label><input type="checkbox" id="geno-emotional" checked> Emotional lines</label>
+      <label><input type="checkbox" id="geno-medical" checked> Medical</label>
+      <label><input type="checkbox" id="geno-households" checked> Households</label>
+      <label><input type="checkbox" id="geno-dna" checked> DNA overlay</label>
+      <label><input type="checkbox" id="geno-clusters"> Cluster tinting</label>
+      <label><input type="checkbox" id="geno-mask" checked> Mask living</label>
+      <button id="geno-svg" type="button">Download SVG</button>
+      <button id="geno-png" type="button">Download PNG</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 300px;gap:16px;align-items:start">
+      <div id="geno-canvas" style="overflow:auto"></div>
+      <aside>
+        <div class="card"><h3>Selected person</h3><div id="geno-person">Click a symbol or card.</div></div>
+        <div class="card"><h3>DNA matches</h3><div id="geno-matches"></div></div>
+        <div class="card"><h3>MRCA path</h3><div id="geno-path">Select a match to highlight the path up through the MRCA couple and back down.</div></div>
+      </aside>
+    </div>
+  </section>
+  <section id="tab-gedmatch" hidden>
+    <h2>GEDmatch segments + chromosome browser</h2>
+    <p class="note">Export files you download from GEDmatch for kits you control —
+    one-to-many, one-to-one segments, triangulation, segment search. No scraping,
+    no unofficial API, and never raw genotype data: observations only.
+    Preview counts first; confirm imports.</p>
+    <div class="card">
+      <label>GEDmatch export <input id="gm-file" type="file" accept=".csv,.tsv,.txt"></label>
+      <label>Home kit number (one-to-one exports) <input id="gm-home" type="text" placeholder="AB1234567"></label>
+      <label>Kind <select id="gm-kind">
+        <option value="">Auto-detect</option>
+        <option value="OneToMany">One-to-many</option>
+        <option value="OneToOneSegments">One-to-one segments</option>
+        <option value="Triangulation">Triangulation</option>
+        <option value="SegmentSearch">Segment search</option>
+      </select></label>
+      <label><input type="checkbox" id="gm-exchange" checked> Consent includes segment exchange (FREX)</label>
+      <button id="gm-preview-btn" type="button">Preview import</button>
+      <button id="gm-confirm-btn" type="button" class="approve" disabled>Confirm import</button>
+      <button id="gm-cancel-btn" type="button" class="reject">Cancel</button>
+      <button id="gm-frex-btn" type="button">Download FREX segments</button>
+      <div id="gm-out" aria-live="polite"></div>
+    </div>
+    <div class="card">
+      <div class="toolbar">
+        <label>Kit A <select id="gm-kita"><option value="">All kits</option></select></label>
+        <label>Kit B <select id="gm-kitb"><option value="">All kits</option></select></label>
+        <button id="gm-refresh" type="button">Show segments</button>
+      </div>
+      <div id="gm-browser" aria-live="polite"></div>
+    </div>
+  </section>
+  <section id="tab-workbench" hidden>
+    <h2>Assertion workbench + FAN + cemetery</h2>
+    <p class="note">One birth, one death on the card — evidence decides.
+    Assertions, conflicts, negative evidence and DNA alignment underneath.
+    FAN = Friends, Associates/acquaintances, Neighbors; cemetery plot
+    adjacency is the ultimate cluster. Forensic guide is a setting with
+    team roles and a cited report — no credential claimed.
+    Elias Hartwell example: Ashford vs Mercer, Cedar FAN, Mercer DNA negative.
+    Cemetery rows are synthetic demo.</p>
+    <div class="card">
+      <label><input type="checkbox" id="wb-forensic"> Forensic guide mode</label>
+      <button id="wb-refresh" type="button">Load Elias Hartwell workbench</button>
+      <button id="wb-report" type="button">Download report</button>
+      <div id="wb-out" aria-live="polite"></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="kit-import-dialog" aria-labelledby="kit-import-title">
+  <form method="dialog" id="kit-import-form">
+    <h2 id="kit-import-title">Import kit</h2>
+    <p class="note">Preview first: counts, rows, warnings and duplicate GUIDs are
+    reported before anything is registered. Confirm applies the preview once;
+    cancel discards it. Manager supports the kit — manager is not the owner.</p>
+    <div class="form-grid">
+      <label>File (CSV / GEDCOM / SQLite / raw)
+        <input id="ki-file" type="file" accept=".csv,.ged,.gedcom,.gdz,.zip,.ftmb,.ftm,.db,.sqlite,.sqlite3,.txt,.raw"></label>
+      <label id="ki-password-wrap" hidden>Zip password (protected file detected; never stored)
+        <input id="ki-password" type="password" autocomplete="off"></label>
+      <label>Format <select id="ki-format"></select></label>
+      <label>Service <select id="ki-service"></select></label>
+      <label>Owner / person (existing) <select id="ki-owner"></select></label>
+      <label>…or new owner name <input id="ki-owner-name" type="text" placeholder="New person name"></label>
+      <label>Home kit GUID (if file does not name it)
+        <input id="ki-home-guid" type="text" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"></label>
+      <label>Home kit name <input id="ki-home-name" type="text"></label>
+      <label>Manager (existing) <select id="ki-manager"></select></label>
+      <label>…or new manager name <input id="ki-manager-name" type="text"></label>
+      <label>Manager permission <select id="ki-permission"></select></label>
+      <label>Duplicate GUIDs <select id="ki-duplicates"></select></label>
+      <label><input id="ki-primary" type="checkbox"> Make home kit primary for owner</label>
+    </div>
+    <div id="ki-preview" aria-live="polite"></div>
+    <div class="dialog-actions">
+      <button id="ki-preview-btn" type="button">Preview import</button>
+      <button id="ki-confirm-btn" type="button" class="approve" disabled>Confirm import</button>
+      <button id="ki-cancel-btn" type="button" class="reject">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="gedcom-import-dialog" aria-labelledby="gedcom-import-title">
+  <form method="dialog" id="gedcom-import-form">
+    <h2 id="gedcom-import-title">Import GEDCOM</h2>
+    <p class="note">Preview first: persons, families, DNA Markers, duplicates and
+    warnings are reported before the current tree changes. Full replaces the tree
+    (Ancestry export is full-only, streamed with progress); FTM subset overlays it,
+    merging by stable IDs/GUIDs, never name alone.</p>
+    <div class="form-grid">
+      <label>GEDCOM / FTM file <input id="gi-file" type="file" accept=".ged,.gedcom,.gdz,.zip,.ftmb,.ftm"></label>
+      <label id="gi-password-wrap" hidden>Zip password (protected file detected; never stored)
+        <input id="gi-password" type="password" autocomplete="off"></label>
+      <label>Mode <select id="gi-mode">
+        <option value="Full">Full tree (replace)</option>
+        <option value="SubsetOverlay">FTM subset overlay (merge)</option></select></label>
+      <label>Source <select id="gi-source">
+        <option value="Ancestry">Ancestry</option>
+        <option value="FamilyTreeMaker">Family Tree Maker (FTM)</option>
+        <option value="Other">Other</option></select></label>
+      <label><input id="gi-mask" type="checkbox" checked> Mask living people</label>
+      <label><input id="gi-link" type="checkbox" checked> Link DNA Markers GUIDs to known kits (report)</label>
+      <label><input id="gi-xrefs" type="checkbox"> Same-source xrefs (overlay matching)</label>
+    </div>
+    <progress id="gi-progress" max="1" value="0" hidden></progress>
+    <div id="gi-preview" aria-live="polite"></div>
+    <div class="dialog-actions">
+      <button id="gi-preview-btn" type="button">Preview import</button>
+      <button id="gi-confirm-btn" type="button" class="approve" disabled>Confirm import</button>
+      <button id="gi-cancel-btn" type="button" class="reject">Cancel</button>
+    </div>
+  </form>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>
